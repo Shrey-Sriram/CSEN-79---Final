@@ -9,7 +9,7 @@ build-*/
 .vscode/
 
 # Big generated benchmark inputs
-starter-kit/bench/workloads/
+bench/workloads/
 
 # Compiled files and scratch
 *.o
