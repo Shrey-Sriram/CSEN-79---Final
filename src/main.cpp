@@ -1,65 +1,35 @@
 #include <iostream>
 #include <string>
+#include "team6/Parser.h"
 
 using namespace std;
 
 int main() {
 
-    string command;
+    string line;
 
-    while (getline(cin, command)) {
+    while (getline(cin, line)) {
+        team6::Command cmd = team6::parse(line);
 
-        string firstWord = "";
-
-        for (int i = 0; i < command.length(); i++) {
-
-            if (command[i] == ' ') {
+        switch (cmd.type) {
+            case team6::Cmd::Skip:
+                break; // Do nothing
+            case team6::Cmd::Unknown:
+                cout << "ERROR unknown command" << '\n';
                 break;
-            }
-
-            firstWord += command[i];
-        }
-
-        if (firstWord == "SUB") 
-        {
-            // TODO
-        }
-        else if (firstWord == "UNSUB") 
-        {
-            // TODO
-        }
-        else if (firstWord == "PUB") 
-        {
-            // TODO
-        }
-        else if (firstWord == "PRICE") 
-        {
-            // TODO
-        }
-        else if (firstWord == "TICK") 
-        {
-            // TODO
-        }
-        else if (firstWord == "INBOX") 
-        {
-            // TODO
-            // find the inbox of the user in the file then call displayInbox();
-        }
-        else if (firstWord == "HISTORY") 
-        {
-            // TODO
-        }
-        else if (firstWord == "STATS") 
-        {
-            // TODO
-        }
-        else if (command[0] == '#') 
-        {
-            continue;
-        }
-        else 
-        {
-            // TODO: print error message
+            case team6::Cmd::Bad:
+                cout << "ERROR bad command" << '\n';
+                break;
+            case team6::Cmd::Sub:
+            case team6::Cmd::Unsub:
+            case team6::Cmd::Pub:
+            case team6::Cmd::Price:
+            case team6::Cmd::Tick:
+            case team6::Cmd::Inbox:
+            case team6::Cmd::History:
+            case team6::Cmd::Stats:
+                cout << "TODO\n";
+                break;
         }
     }
 }
