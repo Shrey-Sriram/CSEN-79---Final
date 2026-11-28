@@ -25,7 +25,7 @@ namespace team6 {
             return result.second;
         }
 
-        // Postcondition: Key is not longer stored
+        // Postcondition: Key is no longer stored
         // Returns true if something was removed or false if key already absent
         bool erase(const K& key) { return (items_.erase(key) == 1); }
 

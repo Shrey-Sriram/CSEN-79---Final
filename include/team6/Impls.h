@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint> // std::unint64_t
+#include <cstdint> // std::uint64_t
 #include "team6/StlList.h"
 #include "team6/StlMap.h"
 #include "team6/StlTrie.h"

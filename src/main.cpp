@@ -1,14 +1,20 @@
+#include <cstddef>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include "team6/Impls.h"
 #include "team6/Parser.h"
 
 using namespace std;
 
-int main() {
-
+// Reads and runs every line of input
+template <class Impl>
+int run(istream& input, bool quiet, size_t inbox_k) {
+    // TODO Replace with AlertService
+    (void)quiet; (void)inbox_k; // Temporary warning silencers
+    
     string line;
-
-    while (getline(cin, line)) {
+    while (getline(input, line)) {
         team6::Command cmd = team6::parse(line);
 
         switch (cmd.type) {
@@ -32,4 +38,57 @@ int main() {
                 break;
         }
     }
+
+    return 0;
+}
+
+int main(int argc, char* argv[]) {
+    bool quiet = false;
+    size_t inbox_k = 10; // Default k from spec
+    string impl = "main";
+    string file_path; // Read standard input if empty
+
+    for (int i = 1; i < argc; ++i) { // Flag checker
+        string arg = argv[i];
+
+        if (arg == "--quiet") // Argument equals
+            quiet = true;
+        else if (arg == "--inbox")
+        {
+            if (i + 1 >= argc) // No next word
+                return 1; // Should be K argument after
+
+            std::string k_arg = argv[i + 1];
+            long long k_value = 0;
+            if (team6::parse_uint(k_arg, k_value) || k_value > 0) { // Valid K value
+                inbox_k = k_value;
+                ++i; // Skip indexing it
+            }
+            else
+                return 1;
+        }
+        else if (arg.rfind("--impl=", 0) == 0) { // Argument starts with
+
+            impl = arg.substr(7); // Rest of that argument after =
+        }
+        else if (arg.rfind("-", 0) == 0) { // Unknown flag
+            return 1;
+        }
+    }
+
+    // File path
+    ifstream file;
+    if (!file_path.empty()) { // Valid file
+        file.open(file_path);
+        if (!file) {
+            cerr << "Error" << '\n';
+            return 1;
+        }
+    }
+    istream& input = (file_path.empty() ? cin : file);
+
+    if (impl == "stl")
+        return run<team6::StlImpl>(input, quiet, inbox_k);
+    else
+        return run<team6::MainImpl>(input, quiet, inbox_k);
 }

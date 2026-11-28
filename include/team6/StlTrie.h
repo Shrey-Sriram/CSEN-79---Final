@@ -9,7 +9,7 @@
 namespace team6 {
 
     /* 
-     * StlTrie<V>: The TopicTrie interface build on hash map keyed by the full topic path
+     * StlTrie<V>: The TopicTrie interface built on hash map keyed by the full topic path
      * Each prefix is looked up separately so there is no tree
      * V is the subscriber list kept for each topic
      * Invariants: None of our own because std::unordered_map keeps itself consistent
@@ -21,7 +21,7 @@ namespace team6 {
         // Postcondition: topic has a payload. Creates new one if had none
         // Returns a reference to that payload
         V& get_or_create(const std::string& topic) {
-            assert(!topic.empty()); // Not emptuy
+            assert(!topic.empty()); // Not empty
             
             if (nodes_.find(topic) == nodes_.end())
                 KIT_COUNT(stats_, allocations); // Counts one allocation
@@ -29,7 +29,7 @@ namespace team6 {
             return nodes_[topic]; // [] creates entry if missing
         }
 
-        // Returns a pointer to paylod of this topic or nullptr if absent
+        // Returns a pointer to payload of this topic or nullptr if absent
         V* find(const std::string& topic) {
             auto it = nodes_.find(topic);
             if (it == nodes_.end())
