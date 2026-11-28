@@ -70,8 +70,9 @@ namespace team6 {
                 else // Haven't seen dot
                     dollars = dollars * 10 + digit;
             }
-            else
+            else {
                 return false;
+            }
         }
 
         if (seen_dot && (after_dot == 0 || after_dot > 2))
@@ -89,12 +90,10 @@ namespace team6 {
 
         long long value = 0;
         for (std::size_t i = 0; i < str.size(); ++i) {
-            if (str[i] >= '0' && str[i] <= '9') {
+            if (str[i] >= '0' && str[i] <= '9')
                 value = value * 10 + (str[i] - '0');
-            }
-            else {
+            else
                 return false; // Not a valid integer
-            }
         }
 
         out = value;
@@ -130,8 +129,9 @@ namespace team6 {
                     current = ""; // Empty for next word
                 }
             }
-            else
+            else {
                 current += line[i];
+            }
         }
 
         if (current != "") // Last word
@@ -219,8 +219,9 @@ namespace team6 {
                     cmd.delivery = Delivery::Every;
                     cmd.period_hours = (int) hours;
                 }
-                else
+                else {
                     return cmd;
+                }
 
                 cmd.type = Cmd::Sub;
                 cmd.user = user;
