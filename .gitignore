@@ -1,0 +1,17 @@
+# Build output
+build/
+build-*/
+
+# MacOS
+.DS_Store
+
+# Editor settings
+.vscode/
+
+# Big generated benchmark inputs
+starter-kit/bench/workloads/
+
+# Compiled files and scratch
+*.o
+*.out
+*.dSYM/
