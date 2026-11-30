@@ -5,7 +5,7 @@
 
 #include "team6/Impls.h"
 #include "team6/Parser.h"
-//#include "team6/AlertService.h"
+#include "team6/AlertService.h"
 
 namespace { // Unnamed namespace makes it private to this file
 
