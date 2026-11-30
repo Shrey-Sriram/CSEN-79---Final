@@ -14,38 +14,12 @@ namespace { // Unnamed namespace makes it private to this file
         std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
     }
 
-    // Reads and runs every line of input
+    // Reads every line of input and runs it on an AlertService using Impl's structures
     template <class Impl>
     int run(std::istream& input, bool quiet, std::size_t inbox_k) {
-        // TODO Replace with AlertService
-        (void)quiet; (void)inbox_k; // Temporary warning silencers
-
-        std::string line;
-        while (std::getline(input, line)) {
-            team6::Command cmd = team6::parse(line);
-
-            switch (cmd.type) {
-                case team6::Cmd::Skip:
-                    break; // Do nothing
-                case team6::Cmd::Unknown:
-                    std::cout << "ERROR unknown command" << '\n';
-                    break;
-                case team6::Cmd::Bad:
-                    std::cout << "ERROR bad command" << '\n';
-                    break;
-                case team6::Cmd::Sub:
-                case team6::Cmd::Unsub:
-                case team6::Cmd::Pub:
-                case team6::Cmd::Price:
-                case team6::Cmd::Tick:
-                case team6::Cmd::Inbox:
-                case team6::Cmd::History:
-                case team6::Cmd::Stats:
-                    std::cout << "TODO\n";
-                    break;
-            }
-        }
-        return 0;
+        // TODO: team6::AlertService<Impl> service(std::cout, quiet, inbox_k);   (once, before the loop)
+        // TODO: std::string line; while (std::getline(input, line)) → service.execute(line);
+        // TODO: return 0;
     }
 
 } // namespace

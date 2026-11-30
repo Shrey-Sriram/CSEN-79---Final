@@ -1,16 +1,10 @@
-#include <iostream>
-#include <string>
-#include "Alert.h"
+#pragma once
 
-using namespace std;
+#include <cassert>
+#include <cstddef>
 
+template <class T>
 class Inbox {
-private:
-    Alert* alerts;
-    int capacity;
-    int size;
-    int next;
-
 public:
     Inbox(int k) {
         capacity = k;
@@ -63,4 +57,10 @@ public:
     {
         return size;
     }
+
+private:
+    T* data_;
+    std::size_t capacity_;
+    std::size_t size_; // How many are kept
+    std::size_t next_; // Slot the next push writes to
 };
