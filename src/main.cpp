@@ -4,13 +4,15 @@
 #include <string>
 
 #include "team6/Parser.h"
-#include "team6/alert_service.h"
+#include "team6/AlertService.h"
 
 namespace {
 
 void print_usage() {
     std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
 }
+
+// TODO Implement finalized run function
 
 } // namespace
 
@@ -68,7 +70,7 @@ int main(int argc, char* argv[]) {
         input = &input_file;
     }
 
-    team6::AlertService service(inbox_limit, quiet);
-    service.run(*input);
+    // team6::AlertService service(inbox_limit, quiet);
+    // service.run(*input);
     return 0;
 }
