@@ -34,11 +34,11 @@ namespace team6 {
             
         }
 
-        void print_stats() {}
-
-        long long now() const {
+        void print_stats() {
 
         }
+
+        long long now() const { return now_; }
         // void run(std::istream& input) {
         //     std::string line;
         //     while (std::getline(input, line)) {
@@ -128,97 +128,32 @@ namespace team6 {
             std::string message;
         };
 
+
+
+        std::ostream& out_;
+        bool quiet_;
+        std::size_t k_;
+        long long now_ = 0;
+        std::uint64_t next_id_ = 1;
+
         TopicTrie<std::uint64_t> subscriptions_by_topic_;
         AvlTree<long long, ScheduledRef> scheduled_;
         AvlTree<PriceKey, std::uint64_t> price_thresholds_;
 
-        std::unordered_map<std::uint64_t, Subscription> subscriptions_;
-        std::unordered_map<std::string, std::unique_ptr<UserRecord>> users_;
+        typename Impl::Topics trie_; 
+        std::unordered_map<SubId, Subscription> subscriptions_;
+        std::unordered_map<std::string, User> users_;
+        std::unordered_map<std::string, ItemPrice> items_;
         std::unordered_map<std::string, long long> last_prices_;
+        std::priority_queue<std::pair<long long, SubId>,
+                            std::vector<std::pair<long long, SubId>>,
+                            std::greater<std::pair<long long, SubId>>> schedule_;
+        std::vector<Publication> pubs_;
 
-        std::uint64_t next_id_ = 1;
-        std::uint64_t next_order_ = 1;
-        long long now_ = 0;
-        std::size_t inbox_limit_ = 10;
-        bool quiet_ = false;
-
-        std::uint64_t commands_ = 0;
-        std::uint64_t alerts_ = 0;
-        std::uint64_t publications_ = 0;
-        std::uint64_t price_changes_ = 0;
-
-        static std::string time_string(long long minute) {
-            long long day = minute / 1440;
-            long long within = minute % 1440;
-            int hour = static_cast<int>(within / 60);
-            int mins = static_cast<int>(within % 60);
-            std::ostringstream out;
-            out << 'D' << day << ' ' << std::setfill('0') << std::setw(2)
-                << hour << ':' << std::setw(2) << mins;
-            return out.str();
+        void print_line(const std::string& line) const {
+            if (!quiet_) out_ << line << '\n';
         }
-
-        static bool parse_clock(const std::string& value, int& minutes) {
-            if (value.size() != 5 || value[2] != ':') return false;
-            if (!std::isdigit(static_cast<unsigned char>(value[0])) ||
-                !std::isdigit(static_cast<unsigned char>(value[1])) ||
-                !std::isdigit(static_cast<unsigned char>(value[3])) ||
-                !std::isdigit(static_cast<unsigned char>(value[4]))) return false;
-            int hour = (value[0] - '0') * 10 + value[1] - '0';
-            int minute = (value[3] - '0') * 10 + value[4] - '0';
-            if (hour > 23 || minute > 59) return false;
-            minutes = hour * 60 + minute;
-            return true;
-        }
-
-        static bool parse_integer(const std::string& value, long long& result) {
-            if (value.empty()) return false;
-            std::size_t used = 0;
-            try {
-                result = std::stoll(value, &used);
-            } catch (...) { return false; }
-            return used == value.size();
-        }
-
-        static bool parse_price(const std::string& value, long long& cents) {
-            if (value.empty()) return false;
-            std::size_t dot = value.find('.');
-            std::string whole = dot == std::string::npos ? value : value.substr(0, dot);
-            std::string fraction = dot == std::string::npos ? "" : value.substr(dot + 1);
-            if (whole.empty() || (dot != std::string::npos && (fraction.empty() || fraction.size() > 2))) return false;
-            for (char c : whole) if (!std::isdigit(static_cast<unsigned char>(c))) return false;
-            for (char c : fraction) if (!std::isdigit(static_cast<unsigned char>(c))) return false;
-            long long dollars = 0;
-            if (!parse_integer(whole, dollars) || dollars < 0) return false;
-            int cents_part = 0;
-            if (fraction.size() == 1) cents_part = (fraction[0] - '0') * 10;
-            if (fraction.size() == 2) cents_part = (fraction[0] - '0') * 10 + fraction[1] - '0';
-            if (dollars > (std::numeric_limits<long long>::max() - cents_part) / 100) return false;
-            cents = dollars * 100 + cents_part;
-            return true;
-        }
-
-        static std::string price_string(long long cents) {
-            std::ostringstream out;
-            out << cents / 100 << '.' << std::setfill('0') << std::setw(2) << cents % 100;
-            return out.str();
-        }
-
-        UserRecord& user_record(const std::string& user) {
-            auto it = users_.find(user);
-            if (it == users_.end())
-                it = users_.emplace(user, std::make_unique<UserRecord>()).first;
-            return *it->second;
-        }
-
-        void emit(const std::string& line) const {
-            if (!quiet_) std::cout << line << '\n';
-        }
-
-        void add_history(const std::string& user, const std::string& line) {
-            user_record(user).history.push_back(time_string(now_) + " " + line);
-        }
-
+        
         void deliver(const std::string& user, const std::string& topic,
                     const std::string& message, long long delivery_time) {
             Alert alert{delivery_time, user, topic, message};
