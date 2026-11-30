@@ -27,7 +27,7 @@ namespace team6 {
     template <class Impl>
     class AlertService {
      public:
-        explicit AlertService(ostream& out, bool quiet, std::size_t inbox_k)
+        explicit AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
             : out_(out), quiet_(quiet), k_(inbox_k) {}
 
         void execute(const std::string& line) {
