@@ -1,13 +1,9 @@
 #pragma once
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
-#include <iomanip>
 #include <iostream>
 #include <limits>
-#include <memory>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -16,9 +12,6 @@
 #include <functional>
 #include <queue>
 
-#include "team6/AvlTree.h"
-#include "team6/DList.h"
-#include "team6/TopicTrie.h"
 #include "team6/Impls.h"
 #include "team6/Parser.h"
 
@@ -26,70 +19,49 @@ namespace team6 {
 
     template <class Impl>
     class AlertService {
-     public:
-        explicit AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
+    public:
+        AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
             : out_(out), quiet_(quiet), k_(inbox_k) {}
 
         void execute(const std::string& line) {
             Command cmd = parse(line);
 
-
-// void run(std::istream& input) {
-//     std::string line;
-//     while (std::getline(input, line)) {
-//         if (line.empty()) continue;
-//         std::size_t first = line.find_first_not_of(" \t\r\n");
-//         if (first == std::string::npos || line[first] == '#') continue;
-//         ++commands_;
-//         std::vector<std::string> words = split_words(line);
-//         if (words.empty()) continue;
-//         const std::string& command = words[0];
-//         if (command == "SUB") {
-//             command_sub(words);
-//         } else if (command == "UNSUB") {
-//             command_unsub(words);
-//         } else if (command == "PUB") {
-//             if (words.size() < 3) { emit("ERROR bad command"); continue; }
-//             std::size_t command_start = line.find_first_not_of(" \t");
-//             std::size_t command_end = line.find_first_of(" \t", command_start);
-//             if (command_end == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t topic_start = line.find_first_not_of(" \t", command_end);
-//             if (topic_start == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t topic_end = line.find_first_of(" \t", topic_start);
-//             if (topic_end == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t message_start = line.find_first_not_of(" \t", topic_end);
-//             if (message_start == std::string::npos) { emit("ERROR bad command"); continue; }
-//             command_pub(words[1], line.substr(message_start));
-//         } else if (command == "PRICE") {
-//             long long price = 0;
-//             if (words.size() != 3 || !parse_price(words[2], price)) emit("ERROR bad command");
-//             else command_price(words[1], price);
-//         } else if (command == "TICK") {
-//             long long minutes = 0;
-//             if (words.size() != 2 || !parse_integer(words[1], minutes) || minutes < 0)
-//                 emit("ERROR bad command");
-//             else command_tick(minutes);
-//         } else if (command == "INBOX") {
-//             command_inbox(words);
-//         } else if (command == "HISTORY") {
-//             command_history(words);
-//         } else if (command == "STATS") {
-//             std::cout << "STATS commands " << commands_
-//                     << " subscriptions " << subscriptions_.size()
-//                     << " alerts " << alerts_
-//                     << " publications " << publications_
-//                     << " price_changes " << price_changes_
-//                     << " trie_values " << subscriptions_by_topic_.size()
-//                     << " scheduled_values " << scheduled_.size()
-//                     << " threshold_values " << price_thresholds_.size() << '\n';
-//         } else {
-//             emit("ERROR unknown command");
-//         }
-//     }
-// }
+            switch (cmd.type) {
+                case team6::Cmd::Skip:
+                    break; // Do nothing
+                case team6::Cmd::Unknown:
+                    print_line("ERROR unknown command");
+                    break;
+                case team6::Cmd::Bad:
+                    print_line("ERROR bad command");
+                    break;
+                case team6::Cmd::Stats:
+                    print_stats();
+                    break;
+                case team6::Cmd::Sub:
+                    command_sub(cmd);
+                    break;
+                case team6::Cmd::Unsub:
+                    command_unsub(cmd);
+                    break;
+                case team6::Cmd::Pub:
+                    command_pub(cmd);
+                    break;
+                case team6::Cmd::Price:
+                    command_price(cmd);
+                case team6::Cmd::Tick:
+                    command_tick(cmd);
+                case team6::Cmd::Inbox:
+                    command_inbox(cmd);
+                case team6::Cmd::History:
+                    command_history(cmd);
+                case team6::Cmd::Stats:
+                    std::cout << "TODO\n";
+                    break;
+            }
         }
 
-        // Prints even when quiet. Every line starts with "STATS: "
+        // Prints even when quiet. Every line starts with "STATS "
         void print_stats() {
             // TODO
         }
@@ -141,29 +113,6 @@ namespace team6 {
             ++alerts_;
             add_history(user, "ALERT " + topic + " " + message);
             emit("ALERT " + time_string(delivery_time) + " " + user + " " + topic + " " + message);
-        }
-
-        static std::size_t topic_depth(const std::string& topic) {
-            return 1 + static_cast<std::size_t>(std::count(topic.begin(), topic.end(), '/'));
-        }
-
-        void schedule(Subscription& sub, long long due) {
-            sub.next_due = due;
-            ++sub.generation;
-            scheduled_.insert(due, ScheduledRef{sub.id, sub.generation});
-        }
-
-        void remove_subscription(std::uint64_t id) {
-            auto it = subscriptions_.find(id);
-            if (it == subscriptions_.end()) return;
-            Subscription& sub = it->second;
-            subscriptions_by_topic_.erase(sub.topic, id);
-            if (sub.mode == Mode::Below) {
-                price_thresholds_.erase(PriceKey{sub.topic, sub.threshold}, id);
-            } else if (sub.mode == Mode::Daily || sub.mode == Mode::Interval) {
-                scheduled_.erase(sub.next_due, ScheduledRef{sub.id, sub.generation});
-            }
-            subscriptions_.erase(it);
         }
 
         void command_sub(const std::vector<std::string>& words) {
@@ -406,4 +355,4 @@ namespace team6 {
         std::vector<Publication> publications_;
     };
 
-}
+} // namespace team6
