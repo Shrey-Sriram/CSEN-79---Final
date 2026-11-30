@@ -1,116 +1,74 @@
-#include <cstddef>
 #include <fstream>
 #include <iostream>
+#include <cstddef>
 #include <string>
-#include "team6/Impls.h"
+
 #include "team6/Parser.h"
+#include "team6/alert_service.h"
 
-using namespace std;
+namespace {
 
-// Prints how to run the app to standard error
 void print_usage() {
-    cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]" << '\n';
+    std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
 }
 
-// Reads and runs every line of input
-template <class Impl>
-int run(istream& input, bool quiet, size_t inbox_k) {
-    // TODO Replace with AlertService
-    (void)quiet; (void)inbox_k; // Temporary warning silencers
-    
-    string line;
-    while (getline(input, line)) {
-        team6::Command cmd = team6::parse(line);
-
-        switch (cmd.type) {
-            case team6::Cmd::Skip:
-                break; // Do nothing
-            case team6::Cmd::Unknown:
-                cout << "ERROR unknown command" << '\n';
-                break;
-            case team6::Cmd::Bad:
-                cout << "ERROR bad command" << '\n';
-                break;
-            case team6::Cmd::Sub:
-            case team6::Cmd::Unsub:
-            case team6::Cmd::Pub:
-            case team6::Cmd::Price:
-            case team6::Cmd::Tick:
-            case team6::Cmd::Inbox:
-            case team6::Cmd::History:
-            case team6::Cmd::Stats:
-                cout << "TODO\n";
-                break;
-        }
-    }
-
-    return 0;
-}
+} // namespace
 
 int main(int argc, char* argv[]) {
     bool quiet = false;
-    size_t inbox_k = 10; // Default k from spec
-    string impl = "main";
-    string file_path; // Read standard input if empty
+    std::size_t inbox_limit = 10;
+    std::string input_path;
 
-    for (int i = 1; i < argc; ++i) { // Flag checker
-        string arg = argv[i];
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
 
-        if (arg == "--quiet") { // Argument equals
+        if (arg == "--quiet") {
             quiet = true;
-        }
-        else if (arg == "--inbox") {
-            if (i + 1 >= argc) { // No next word
+        } else if (arg == "--inbox") {
+            if (i + 1 >= argc) {
                 print_usage();
-                return 1; // Should be K argument after
+                return 1;
             }
 
-            std::string k_arg = argv[i + 1];
-            long long k_value = 0;
-            if (team6::parse_uint(k_arg, k_value) && k_value > 0) { // Valid K value
-                inbox_k = static_cast<size_t>(k_value); // Safer cast
-                ++i; // Skip indexing it
-            }
-            else {
+            long long parsed_limit = 0;
+            if (!team6::parse_uint(argv[i + 1], parsed_limit) || parsed_limit == 0) {
                 print_usage();
                 return 1;
             }
-        }
-        else if (arg.rfind("--impl=", 0) == 0) { // Argument starts with
-            impl = arg.substr(7); // Rest of that argument after =
-            if (impl != "main" && impl != "stl") {
+            inbox_limit = static_cast<std::size_t>(parsed_limit);
+            ++i;
+        } else if (arg.rfind("--impl=", 0) == 0) {
+            const std::string implementation = arg.substr(7);
+            if (implementation != "main" && implementation != "stl") {
                 print_usage();
                 return 1;
             }
-        }
-        else if (arg.rfind("-", 0) == 0) { // Unknown flag
+            // AlertService currently selects its data structures at compile time.
+            // Keep accepting the documented flag until runtime implementation
+            // selection is connected to the service.
+        } else if (!arg.empty() && arg[0] == '-') {
+            print_usage();
+            return 1;
+        } else if (input_path.empty()) {
+            input_path = arg;
+        } else {
             print_usage();
             return 1;
         }
-        else {
-            if (!file_path.empty()) { // Multiple files not allowed
-                print_usage();
-                return 1;
-            }
-            else {
-                file_path = arg;
-            }
-        }
     }
 
-    // File path
-    ifstream file;
-    if (!file_path.empty()) { // File was given
-        file.open(file_path);
-        if (!file) {
-            cerr << "Cannot open " << file_path << '\n';
+    std::ifstream input_file;
+    std::istream* input = &std::cin;
+    if (!input_path.empty()) {
+        input_file.open(input_path);
+        if (!input_file) {
+            std::cerr << "Cannot open " << input_path << '\n';
             return 1;
         }
+        input = &input_file;
     }
-    istream& input = (file_path.empty() ? cin : file);
 
-    if (impl == "stl")
-        return run<team6::StlImpl>(input, quiet, inbox_k);
-    else
-        return run<team6::MainImpl>(input, quiet, inbox_k);
+    team6::AlertService service(inbox_limit, quiet);
+    service.run(*input);
+    return 0;
 }
