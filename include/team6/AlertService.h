@@ -28,70 +28,73 @@ namespace team6 {
     class AlertService {
      public:
         explicit AlertService(ostream& out, bool quiet, std::size_t inbox_k)
-            : inbox_limit_(inbox_limit), quiet_(quiet) {}
+            : out_(out), quiet_(quiet), k_(inbox_k) {}
 
         void execute(const std::string& line) {
-            
+            Command cmd = parse(line);
+
+
+// void run(std::istream& input) {
+//     std::string line;
+//     while (std::getline(input, line)) {
+//         if (line.empty()) continue;
+//         std::size_t first = line.find_first_not_of(" \t\r\n");
+//         if (first == std::string::npos || line[first] == '#') continue;
+//         ++commands_;
+//         std::vector<std::string> words = split_words(line);
+//         if (words.empty()) continue;
+//         const std::string& command = words[0];
+//         if (command == "SUB") {
+//             command_sub(words);
+//         } else if (command == "UNSUB") {
+//             command_unsub(words);
+//         } else if (command == "PUB") {
+//             if (words.size() < 3) { emit("ERROR bad command"); continue; }
+//             std::size_t command_start = line.find_first_not_of(" \t");
+//             std::size_t command_end = line.find_first_of(" \t", command_start);
+//             if (command_end == std::string::npos) { emit("ERROR bad command"); continue; }
+//             std::size_t topic_start = line.find_first_not_of(" \t", command_end);
+//             if (topic_start == std::string::npos) { emit("ERROR bad command"); continue; }
+//             std::size_t topic_end = line.find_first_of(" \t", topic_start);
+//             if (topic_end == std::string::npos) { emit("ERROR bad command"); continue; }
+//             std::size_t message_start = line.find_first_not_of(" \t", topic_end);
+//             if (message_start == std::string::npos) { emit("ERROR bad command"); continue; }
+//             command_pub(words[1], line.substr(message_start));
+//         } else if (command == "PRICE") {
+//             long long price = 0;
+//             if (words.size() != 3 || !parse_price(words[2], price)) emit("ERROR bad command");
+//             else command_price(words[1], price);
+//         } else if (command == "TICK") {
+//             long long minutes = 0;
+//             if (words.size() != 2 || !parse_integer(words[1], minutes) || minutes < 0)
+//                 emit("ERROR bad command");
+//             else command_tick(minutes);
+//         } else if (command == "INBOX") {
+//             command_inbox(words);
+//         } else if (command == "HISTORY") {
+//             command_history(words);
+//         } else if (command == "STATS") {
+//             std::cout << "STATS commands " << commands_
+//                     << " subscriptions " << subscriptions_.size()
+//                     << " alerts " << alerts_
+//                     << " publications " << publications_
+//                     << " price_changes " << price_changes_
+//                     << " trie_values " << subscriptions_by_topic_.size()
+//                     << " scheduled_values " << scheduled_.size()
+//                     << " threshold_values " << price_thresholds_.size() << '\n';
+//         } else {
+//             emit("ERROR unknown command");
+//         }
+//     }
+// }
         }
 
+        // Prints even when quiet. Every line starts with "STATS: "
         void print_stats() {
-
+            // TODO
         }
 
         long long now() const { return now_; }
-        // void run(std::istream& input) {
-        //     std::string line;
-        //     while (std::getline(input, line)) {
-        //         if (line.empty()) continue;
-        //         std::size_t first = line.find_first_not_of(" \t\r\n");
-        //         if (first == std::string::npos || line[first] == '#') continue;
-        //         ++commands_;
-        //         std::vector<std::string> words = split_words(line);
-        //         if (words.empty()) continue;
-        //         const std::string& command = words[0];
-        //         if (command == "SUB") {
-        //             command_sub(words);
-        //         } else if (command == "UNSUB") {
-        //             command_unsub(words);
-        //         } else if (command == "PUB") {
-        //             if (words.size() < 3) { emit("ERROR bad command"); continue; }
-        //             std::size_t command_start = line.find_first_not_of(" \t");
-        //             std::size_t command_end = line.find_first_of(" \t", command_start);
-        //             if (command_end == std::string::npos) { emit("ERROR bad command"); continue; }
-        //             std::size_t topic_start = line.find_first_not_of(" \t", command_end);
-        //             if (topic_start == std::string::npos) { emit("ERROR bad command"); continue; }
-        //             std::size_t topic_end = line.find_first_of(" \t", topic_start);
-        //             if (topic_end == std::string::npos) { emit("ERROR bad command"); continue; }
-        //             std::size_t message_start = line.find_first_not_of(" \t", topic_end);
-        //             if (message_start == std::string::npos) { emit("ERROR bad command"); continue; }
-        //             command_pub(words[1], line.substr(message_start));
-        //         } else if (command == "PRICE") {
-        //             long long price = 0;
-        //             if (words.size() != 3 || !parse_price(words[2], price)) emit("ERROR bad command");
-        //             else command_price(words[1], price);
-        //         } else if (command == "TICK") {
-        //             long long minutes = 0;
-        //             if (words.size() != 2 || !parse_integer(words[1], minutes) || minutes < 0)
-        //                 emit("ERROR bad command");
-        //             else command_tick(minutes);
-        //         } else if (command == "INBOX") {
-        //             command_inbox(words);
-        //         } else if (command == "HISTORY") {
-        //             command_history(words);
-        //         } else if (command == "STATS") {
-        //             std::cout << "STATS commands " << commands_
-        //                     << " subscriptions " << subscriptions_.size()
-        //                     << " alerts " << alerts_
-        //                     << " publications " << publications_
-        //                     << " price_changes " << price_changes_
-        //                     << " trie_values " << subscriptions_by_topic_.size()
-        //                     << " scheduled_values " << scheduled_.size()
-        //                     << " threshold_values " << price_thresholds_.size() << '\n';
-        //         } else {
-        //             emit("ERROR unknown command");
-        //         }
-        //     }
-        // }
 
     private:
         struct Alert {

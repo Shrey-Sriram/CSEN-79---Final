@@ -6,15 +6,47 @@
 #include "team6/Parser.h"
 #include "team6/AlertService.h"
 
-namespace {
+namespace team6 { // TODO Figure out what's going on with the structure of main to rearrange at the end
 
-void print_usage() {
-    std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
-}
+    // Prints how to run the app to standard error
+    void print_usage() {
+        std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
+    }
 
-// TODO Implement finalized run function
+    // Reads and runs every line of input
+    template <class Impl>
+    int run(istream& input, bool quiet, size_t inbox_k) {
+        // TODO Replace with AlertService
+        (void)quiet; (void)inbox_k; // Temporary warning silencers
+        
+        string line;
+        while (getline(input, line)) {
+            team6::Command cmd = team6::parse(line);
 
-} // namespace
+            switch (cmd.type) {
+                case team6::Cmd::Skip:
+                    break; // Do nothing
+                case team6::Cmd::Unknown:
+                    cout << "ERROR unknown command" << '\n';
+                    break;
+                case team6::Cmd::Bad:
+                    cout << "ERROR bad command" << '\n';
+                    break;
+                case team6::Cmd::Sub:
+                case team6::Cmd::Unsub:
+                case team6::Cmd::Pub:
+                case team6::Cmd::Price:
+                case team6::Cmd::Tick:
+                case team6::Cmd::Inbox:
+                case team6::Cmd::History:
+                case team6::Cmd::Stats:
+                    cout << "TODO\n";
+                    break;
+            }
+        }
+    }
+
+} // namespace team6
 
 int main(int argc, char* argv[]) {
     bool quiet = false;
