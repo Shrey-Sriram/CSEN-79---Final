@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-#include "AvlTree.h"
+#include "../include/team6/AvlTree.h"
 
 int main() {
 

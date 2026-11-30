@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-#include "TopicTrie.h"
+#include "../include/team6/TopicTrie.h"
 
 int main() {
     // Test an empty trie.

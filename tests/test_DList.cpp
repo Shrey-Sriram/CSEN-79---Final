@@ -2,7 +2,7 @@
 #include <cassert>
 #include <iostream>
 
-#include "team6/DList.h"
+#include "../include/team6/DList.h"
 
 int main() {
 
