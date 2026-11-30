@@ -143,11 +143,6 @@ namespace team6 {
             emit("ALERT " + time_string(delivery_time) + " " + user + " " + topic + " " + message);
         }
 
-        bool valid_topic(const std::string& topic) const {
-            return !topic.empty() && topic.front() != '/' && topic.back() != '/' &&
-                topic.find("//") == std::string::npos;
-        }
-
         static std::size_t topic_depth(const std::string& topic) {
             return 1 + static_cast<std::size_t>(std::count(topic.begin(), topic.end(), '/'));
         }
@@ -352,14 +347,6 @@ namespace team6 {
             }
             now_ = target;
             emit("TIME " + time_string(now_));
-        }
-
-        static std::vector<std::string> split_words(const std::string& line) {
-            std::istringstream input(line);
-            std::vector<std::string> words;
-            std::string word;
-            while (input >> word) words.push_back(word);
-            return words;
         }
 
         void command_inbox(const std::vector<std::string>& words) {
