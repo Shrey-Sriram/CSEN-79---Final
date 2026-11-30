@@ -63,19 +63,15 @@ namespace team6 {
 
         // Prints even when quiet. Every line starts with "STATS "
         void print_stats() {
-            // TODO
+            // TODO: write straight to out_ (not print_line, which --quiet silences)
+            //   "STATS time " + format_time(now_)
+            //   "STATS subscriptions " + subscriptions_.size()
+            //   (real structure counters come at end)
         }
 
         long long now() const { return now_; }
 
     private:
-        struct Alert {
-            long long time;
-            std::string user;
-            std::string topic;
-            std::string message;
-        };
-
         struct Subscription {
             SubId id = 0;
             std::string user, topic, options_text;
@@ -105,7 +101,7 @@ namespace team6 {
         }
 
         void deliver(const std::string& user, const std::string& topic,
-                     const std::string& message, long long delivery_time) {
+                     const std::string& message, long long time) {
             Alert alert{delivery_time, user, topic, message};
             UserRecord& record = user_record(user);
             record.inbox.push_back(alert);
@@ -113,6 +109,12 @@ namespace team6 {
             ++alerts_;
             add_history(user, "ALERT " + topic + " " + message);
             emit("ALERT " + time_string(delivery_time) + " " + user + " " + topic + " " + message);
+            // TODO: User& u = users_[user];
+            // TODO: line = "ALERT " + format_time(time) + " " + user + " " + topic + " " + message
+            // TODO: print_line(line)
+            // TODO: push line onto u.inbox; if inbox size > k_, pop the front (oldest)
+            // TODO: push format_time(time) + " ALERT " + topic + " " + message onto u.history
+
         }
 
         void command_sub(const std::vector<std::string>& words) {
