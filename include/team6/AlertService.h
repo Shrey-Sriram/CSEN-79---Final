@@ -1,13 +1,9 @@
 #pragma once
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
-#include <iomanip>
 #include <iostream>
 #include <limits>
-#include <memory>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -16,9 +12,6 @@
 #include <functional>
 #include <queue>
 
-#include "team6/AvlTree.h"
-#include "team6/DList.h"
-#include "team6/TopicTrie.h"
 #include "team6/Impls.h"
 #include "team6/Parser.h"
 
@@ -26,91 +19,71 @@ namespace team6 {
 
     template <class Impl>
     class AlertService {
-     public:
-        explicit AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
+    public:
+        AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
             : out_(out), quiet_(quiet), k_(inbox_k) {}
 
         void execute(const std::string& line) {
             Command cmd = parse(line);
 
-
-// void run(std::istream& input) {
-//     std::string line;
-//     while (std::getline(input, line)) {
-//         if (line.empty()) continue;
-//         std::size_t first = line.find_first_not_of(" \t\r\n");
-//         if (first == std::string::npos || line[first] == '#') continue;
-//         ++commands_;
-//         std::vector<std::string> words = split_words(line);
-//         if (words.empty()) continue;
-//         const std::string& command = words[0];
-//         if (command == "SUB") {
-//             command_sub(words);
-//         } else if (command == "UNSUB") {
-//             command_unsub(words);
-//         } else if (command == "PUB") {
-//             if (words.size() < 3) { emit("ERROR bad command"); continue; }
-//             std::size_t command_start = line.find_first_not_of(" \t");
-//             std::size_t command_end = line.find_first_of(" \t", command_start);
-//             if (command_end == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t topic_start = line.find_first_not_of(" \t", command_end);
-//             if (topic_start == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t topic_end = line.find_first_of(" \t", topic_start);
-//             if (topic_end == std::string::npos) { emit("ERROR bad command"); continue; }
-//             std::size_t message_start = line.find_first_not_of(" \t", topic_end);
-//             if (message_start == std::string::npos) { emit("ERROR bad command"); continue; }
-//             command_pub(words[1], line.substr(message_start));
-//         } else if (command == "PRICE") {
-//             long long price = 0;
-//             if (words.size() != 3 || !parse_price(words[2], price)) emit("ERROR bad command");
-//             else command_price(words[1], price);
-//         } else if (command == "TICK") {
-//             long long minutes = 0;
-//             if (words.size() != 2 || !parse_integer(words[1], minutes) || minutes < 0)
-//                 emit("ERROR bad command");
-//             else command_tick(minutes);
-//         } else if (command == "INBOX") {
-//             command_inbox(words);
-//         } else if (command == "HISTORY") {
-//             command_history(words);
-//         } else if (command == "STATS") {
-//             std::cout << "STATS commands " << commands_
-//                     << " subscriptions " << subscriptions_.size()
-//                     << " alerts " << alerts_
-//                     << " publications " << publications_
-//                     << " price_changes " << price_changes_
-//                     << " trie_values " << subscriptions_by_topic_.size()
-//                     << " scheduled_values " << scheduled_.size()
-//                     << " threshold_values " << price_thresholds_.size() << '\n';
-//         } else {
-//             emit("ERROR unknown command");
-//         }
-//     }
-// }
+            switch (cmd.type) {
+                case team6::Cmd::Skip:
+                    break; // Do nothing
+                case team6::Cmd::Unknown:
+                    print_line("ERROR unknown command");
+                    break;
+                case team6::Cmd::Bad:
+                    print_line("ERROR bad command");
+                    break;
+                case team6::Cmd::Stats:
+                    print_stats();
+                    break;
+                case team6::Cmd::Sub:
+                    command_sub(cmd);
+                    break;
+                case team6::Cmd::Unsub:
+                    command_unsub(cmd);
+                    break;
+                case team6::Cmd::Pub:
+                    command_pub(cmd);
+                    break;
+                case team6::Cmd::Price:
+                    command_price(cmd);
+                    break;
+                case team6::Cmd::Tick:
+                    command_tick(cmd);
+                    break;
+                case team6::Cmd::Inbox:
+                    command_inbox(cmd);
+                    break;
+                case team6::Cmd::History:
+                    command_history(cmd);
+                    break;
+            }
         }
 
-        // Prints even when quiet. Every line starts with "STATS: "
+        // Prints even when quiet. Every line starts with "STATS "
         void print_stats() {
-            // TODO
+            // Straight to out_
+            out_ << "STATS time " << format_time(now_) << '\n';
+            out_ << "STATS subscriptions " << subscriptions_.size() << '\n';
+            out_ << "STATS users " << users_.size() << '\n';
+            out_ << "STATS publications " << publications_.size() << '\n';
+
+            // TODO Real counters
         }
 
+        // Current time in minutes since D0 00:00
         long long now() const { return now_; }
 
     private:
-        struct Alert {
-            long long time;
-            std::string user;
-            std::string topic;
-            std::string message;
-        };
-
         struct Subscription {
             SubId id = 0;
             std::string user, topic, options_text;
             Delivery delivery = Delivery::Now;
             long long threshold = 0; // Below only, in cents
             long long period = 0, next_due = -1; // At/Every only, in minutes
-            std::vector<std::size_t> held; // Indexes into pubs_
+            std::vector<std::size_t> held; // Indexes into publications_
             typename Impl::SubList::handle_type handle{}; // Now/At/Every only
         };
 
@@ -118,6 +91,8 @@ namespace team6 {
             std::deque<std::string> inbox; // Full ALERT lines, newest last
             std::vector<std::string> history;
             std::unordered_map<std::string, SubId> subs; // Topic -> sub id
+
+            explicit User(std::size_t k) : inbox(k) {} // Constructor
         };
 
         struct ItemPrice {
@@ -128,42 +103,24 @@ namespace team6 {
 
         struct Publication { std::string topic, message; };
 
+        // Prints a line unless --quiet
         void print_line(const std::string& line) const {
             if (!quiet_) out_ << line << '\n';
         }
 
+        // Returns the user, creating them with an inbox of size k_ if new
+        User& get_user(const std::string& name) {
+            return users_.try_emplace(name, k_).first->second;
+        }
+
         void deliver(const std::string& user, const std::string& topic,
-                     const std::string& message, long long delivery_time) {
-            Alert alert{delivery_time, user, topic, message};
-            UserRecord& record = user_record(user);
-            record.inbox.push_back(alert);
-            while (record.inbox.size() > inbox_limit_) record.inbox.pop_front();
-            ++alerts_;
-            add_history(user, "ALERT " + topic + " " + message);
-            emit("ALERT " + time_string(delivery_time) + " " + user + " " + topic + " " + message);
-        }
-
-        static std::size_t topic_depth(const std::string& topic) {
-            return 1 + static_cast<std::size_t>(std::count(topic.begin(), topic.end(), '/'));
-        }
-
-        void schedule(Subscription& sub, long long due) {
-            sub.next_due = due;
-            ++sub.generation;
-            scheduled_.insert(due, ScheduledRef{sub.id, sub.generation});
-        }
-
-        void remove_subscription(std::uint64_t id) {
-            auto it = subscriptions_.find(id);
-            if (it == subscriptions_.end()) return;
-            Subscription& sub = it->second;
-            subscriptions_by_topic_.erase(sub.topic, id);
-            if (sub.mode == Mode::Below) {
-                price_thresholds_.erase(PriceKey{sub.topic, sub.threshold}, id);
-            } else if (sub.mode == Mode::Daily || sub.mode == Mode::Interval) {
-                scheduled_.erase(sub.next_due, ScheduledRef{sub.id, sub.generation});
-            }
-            subscriptions_.erase(it);
+                     const std::string& message, long long time) {
+            User& u = users_[user];
+            std::string line = "ALERT " + format_time(time) + " " + user + " " 
+                               + topic + " " + message;
+            print_line(line);
+            u.inbox.push(line);
+            u.history.push_back(forat_time(time) + " ALERT " + topic + " " + message);
         }
 
         void command_sub(const std::vector<std::string>& words) {
@@ -392,18 +349,18 @@ namespace team6 {
 
         std::ostream& out_;
         bool quiet_;
-        std::size_t k_;
-        long long now_ = 0;
-        std::uint64_t next_id_ = 0;
+        std::size_t k_; // Inbox size
+        long long now_ = 0; // Minutes since D0 00:00
+        std::uint64_t next_id_ = 0; // Next subscription id (creation order)
 
-        typename Impl::Topics trie_; 
-        std::unordered_map<SubId, Subscription> subscriptions_;
-        std::unordered_map<std::string, User> users_;
-        std::unordered_map<std::string, ItemPrice> items_;
+        typename Impl::Topics trie_; // Topic ->list of subscription ids
+        std::unordered_map<SubId, Subscription> subscriptions_; // Every live subscription
+        std::unordered_map<std::string, User> users_; // Name -> user
+        std::unordered_map<std::string, ItemPrice> items_; // Item -> last price + thresholds
         std::priority_queue<std::pair<long long, SubId>,
                             std::vector<std::pair<long long, SubId>>,
-                            std::greater<std::pair<long long, SubId>>> schedule_;
-        std::vector<Publication> publications_;
+                            std::greater<std::pair<long long, SubId>>> schedule_; // Min-heap (due, id)
+        std::vector<Publication> publications_; // Every PUB, stored once
     };
 
-}
+} // namespace team6
