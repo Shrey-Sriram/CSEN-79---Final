@@ -105,57 +105,32 @@ namespace team6 {
             SubId id = 0;
             std::string user, topic, options_text;
             Delivery delivery = Delivery::Now;
-            long long threshold = 0;                      // Below only, in cents
-            long long period = 0, next_due = -1;          // At/Every only, in minutes
-            std::vector<std::size_t> held;                // Indexes into pubs_
+            long long threshold = 0; // Below only, in cents
+            long long period = 0, next_due = -1; // At/Every only, in minutes
+            std::vector<std::size_t> held; // Indexes into pubs_
             typename Impl::SubList::handle_type handle{}; // Now/At/Every only
         };
 
         struct User {
-            std::deque<std::string> inbox;                // Full ALERT lines, newest last
+            std::deque<std::string> inbox; // Full ALERT lines, newest last
             std::vector<std::string> history;
-            std::unordered_map<std::string, SubId> subs;  // Topic -> sub id
+            std::unordered_map<std::string, SubId> subs; // Topic -> sub id
         };
 
         struct ItemPrice {
-            bool seen = false;                            // False means previous is +infinity
-            long long last = 0;                           // Cents
+            bool seen = false; // False means previous is +infinity
+            long long last = 0; // Cents
             typename Impl::PriceIndex index;
         };
 
-        struct Publication {
-            std::string topic;
-            std::string message;
-        };
-
-
-
-        std::ostream& out_;
-        bool quiet_;
-        std::size_t k_;
-        long long now_ = 0;
-        std::uint64_t next_id_ = 1;
-
-        TopicTrie<std::uint64_t> subscriptions_by_topic_;
-        AvlTree<long long, ScheduledRef> scheduled_;
-        AvlTree<PriceKey, std::uint64_t> price_thresholds_;
-
-        typename Impl::Topics trie_; 
-        std::unordered_map<SubId, Subscription> subscriptions_;
-        std::unordered_map<std::string, User> users_;
-        std::unordered_map<std::string, ItemPrice> items_;
-        std::unordered_map<std::string, long long> last_prices_;
-        std::priority_queue<std::pair<long long, SubId>,
-                            std::vector<std::pair<long long, SubId>>,
-                            std::greater<std::pair<long long, SubId>>> schedule_;
-        std::vector<Publication> pubs_;
+        struct Publication { std::string topic, message; };
 
         void print_line(const std::string& line) const {
             if (!quiet_) out_ << line << '\n';
         }
-        
+
         void deliver(const std::string& user, const std::string& topic,
-                    const std::string& message, long long delivery_time) {
+                     const std::string& message, long long delivery_time) {
             Alert alert{delivery_time, user, topic, message};
             UserRecord& record = user_record(user);
             record.inbox.push_back(alert);
@@ -424,6 +399,21 @@ namespace team6 {
             }
             emit("END");
         }
+
+        std::ostream& out_;
+        bool quiet_;
+        std::size_t k_;
+        long long now_ = 0;
+        std::uint64_t next_id_ = 0;
+
+        typename Impl::Topics trie_; 
+        std::unordered_map<SubId, Subscription> subscriptions_;
+        std::unordered_map<std::string, User> users_;
+        std::unordered_map<std::string, ItemPrice> items_;
+        std::priority_queue<std::pair<long long, SubId>,
+                            std::vector<std::pair<long long, SubId>>,
+                            std::greater<std::pair<long long, SubId>>> schedule_;
+        std::vector<Publication> publications_;
     };
 
 }
