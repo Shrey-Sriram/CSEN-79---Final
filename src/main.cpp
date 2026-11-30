@@ -17,9 +17,13 @@ namespace { // Unnamed namespace makes it private to this file
     // Reads every line of input and runs it on an AlertService using Impl's structures
     template <class Impl>
     int run(std::istream& input, bool quiet, std::size_t inbox_k) {
-        // TODO: team6::AlertService<Impl> service(std::cout, quiet, inbox_k);   (once, before the loop)
-        // TODO: std::string line; while (std::getline(input, line)) → service.execute(line);
-        // TODO: return 0;
+        team6::AlertService<Impl> service(std::cout, quiet, inbox_k); // Creates AlertService instance
+        
+        std::string line;
+        while (std::getline(input, line))
+            service.execute(line); // Executes every line of input using AlertService
+
+        return 0;
     }
 
 } // namespace
