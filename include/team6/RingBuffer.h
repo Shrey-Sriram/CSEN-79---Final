@@ -63,13 +63,13 @@ namespace team6 {
         }
 
         // Returns the i-th oldest item kept (0 = oldest)
-        const T* at_oldest(std::size_t i) const {
+        const T& at_oldest(std::size_t i) const {
             assert(i < size_);
 
             // Wraps around so it never goes negative
             std::size_t oldest = (next_ + capacity_ - size_) % capacity_; 
 
-            return data_[(oldest + i) % capacity_];
+            return data_[(oldest + i) % capacity_]; // Item not a pointer
         }
 
         std::size_t size() const { return size_; }

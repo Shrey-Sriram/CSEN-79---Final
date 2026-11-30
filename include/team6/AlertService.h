@@ -49,26 +49,31 @@ namespace team6 {
                     break;
                 case team6::Cmd::Price:
                     command_price(cmd);
+                    break;
                 case team6::Cmd::Tick:
                     command_tick(cmd);
+                    break;
                 case team6::Cmd::Inbox:
                     command_inbox(cmd);
+                    break;
                 case team6::Cmd::History:
                     command_history(cmd);
-                case team6::Cmd::Stats:
-                    std::cout << "TODO\n";
                     break;
             }
         }
 
         // Prints even when quiet. Every line starts with "STATS "
         void print_stats() {
-            // TODO: write straight to out_ (not print_line, which --quiet silences)
-            //   "STATS time " + format_time(now_)
-            //   "STATS subscriptions " + subscriptions_.size()
-            //   (real structure counters come at end)
+            // Straight to out_
+            out_ << "STATS time " << format_time(now_) << '\n';
+            out_ << "STATS subscriptions " << subscriptions_.size() << '\n';
+            out_ << "STATS users " << users_.size() << '\n';
+            out_ << "STATS publications " << publications_.size() << '\n';
+
+            // TODO Real counters
         }
 
+        // Current time in minutes since D0 00:00
         long long now() const { return now_; }
 
     private:
@@ -78,7 +83,7 @@ namespace team6 {
             Delivery delivery = Delivery::Now;
             long long threshold = 0; // Below only, in cents
             long long period = 0, next_due = -1; // At/Every only, in minutes
-            std::vector<std::size_t> held; // Indexes into pubs_
+            std::vector<std::size_t> held; // Indexes into publications_
             typename Impl::SubList::handle_type handle{}; // Now/At/Every only
         };
 
@@ -86,6 +91,8 @@ namespace team6 {
             std::deque<std::string> inbox; // Full ALERT lines, newest last
             std::vector<std::string> history;
             std::unordered_map<std::string, SubId> subs; // Topic -> sub id
+
+            explicit User(std::size_t k) : inbox(k) {} // Constructor
         };
 
         struct ItemPrice {
@@ -96,25 +103,24 @@ namespace team6 {
 
         struct Publication { std::string topic, message; };
 
+        // Prints a line unless --quiet
         void print_line(const std::string& line) const {
             if (!quiet_) out_ << line << '\n';
         }
 
+        // Returns the user, creating them with an inbox of size k_ if new
+        User& get_user(const std::string& name) {
+            return users_.try_emplace(name, k_).first->second;
+        }
+
         void deliver(const std::string& user, const std::string& topic,
                      const std::string& message, long long time) {
-            Alert alert{delivery_time, user, topic, message};
-            UserRecord& record = user_record(user);
-            record.inbox.push_back(alert);
-            while (record.inbox.size() > inbox_limit_) record.inbox.pop_front();
-            ++alerts_;
-            add_history(user, "ALERT " + topic + " " + message);
-            emit("ALERT " + time_string(delivery_time) + " " + user + " " + topic + " " + message);
-            // TODO: User& u = users_[user];
-            // TODO: line = "ALERT " + format_time(time) + " " + user + " " + topic + " " + message
-            // TODO: print_line(line)
-            // TODO: push line onto u.inbox; if inbox size > k_, pop the front (oldest)
-            // TODO: push format_time(time) + " ALERT " + topic + " " + message onto u.history
-
+            User& u = users_[user];
+            std::string line = "ALERT " + format_time(time) + " " + user + " " 
+                               + topic + " " + message;
+            print_line(line);
+            u.inbox.push(line);
+            u.history.push_back(forat_time(time) + " ALERT " + topic + " " + message);
         }
 
         void command_sub(const std::vector<std::string>& words) {
@@ -343,18 +349,18 @@ namespace team6 {
 
         std::ostream& out_;
         bool quiet_;
-        std::size_t k_;
-        long long now_ = 0;
-        std::uint64_t next_id_ = 0;
+        std::size_t k_; // Inbox size
+        long long now_ = 0; // Minutes since D0 00:00
+        std::uint64_t next_id_ = 0; // Next subscription id (creation order)
 
-        typename Impl::Topics trie_; 
-        std::unordered_map<SubId, Subscription> subscriptions_;
-        std::unordered_map<std::string, User> users_;
-        std::unordered_map<std::string, ItemPrice> items_;
+        typename Impl::Topics trie_; // Topic ->list of subscription ids
+        std::unordered_map<SubId, Subscription> subscriptions_; // Every live subscription
+        std::unordered_map<std::string, User> users_; // Name -> user
+        std::unordered_map<std::string, ItemPrice> items_; // Item -> last price + thresholds
         std::priority_queue<std::pair<long long, SubId>,
                             std::vector<std::pair<long long, SubId>>,
-                            std::greater<std::pair<long long, SubId>>> schedule_;
-        std::vector<Publication> publications_;
+                            std::greater<std::pair<long long, SubId>>> schedule_; // Min-heap (due, id)
+        std::vector<Publication> publications_; // Every PUB, stored once
     };
 
 } // namespace team6
