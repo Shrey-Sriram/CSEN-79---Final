@@ -5,3 +5,4 @@ STATS publications 6
 STATS sub_list comparisons=0 visits=10 allocations=5 moves=6
 STATS topics comparisons=29 visits=39 allocations=12 moves=0
 STATS price_index comparisons=16 visits=9 allocations=3 moves=2
+STATS inbox comparisons=0 visits=5 allocations=7 moves=12

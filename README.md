@@ -382,5 +382,4 @@ Apple M4 (10-core), 24 GB RAM, macOS 15.7.4, Apple clang 17.0.0 (arm64), CMake 4
 | `logs/` | Sanitizer evidence |
 | `docs/DDR.md` | Requirements, candidates, predictions, measurements, and verdicts |
 | `docs/CONTRIBUTIONS.md` | One contribution paragraph per student |
-| `docs/TEAM.md` | Structure owners, roles and schedule |
 
