@@ -201,7 +201,7 @@ trap 'result=$?; if [[ $result -ne 0 ]]; then printf "FAILED (exit %s); partial 
     printf 'impl=%s\nteam=%s\ninbox=%s\ntimed_runs=%s\n' "$impl" "$team" "$inbox" "$runs"
     printf 'large_size=%s\nlarge_runs=%s\nlarge_workloads=%s\nevents_cap=%s\n' "$large_size" "$large_runs" "$large_workloads_text" "$events_cap"
     printf 'counter_modes=%s\n' "$modes_text"
-    printf 'timing=Release -O2, SANITIZE=OFF; bench.cpp includes execute(line) parsing\n'
+    printf 'timing=Release -O2, SANITIZE=OFF; commands are parsed before the clock starts\n'
     printf 'N=number of generated SUB commands; kit CSV n=number of replayed commands\n'
     uname -a
     if command -v sw_vers >/dev/null 2>&1; then sw_vers; fi

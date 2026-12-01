@@ -325,49 +325,25 @@ done
 
 Defaults are 100,000 hot-topic subscribers with 10 publications, 10,000 sibling topics with 1,000 publications, and 100,000 sorted price keys followed by two price updates. `python3 bench/gen_m4.py --help` lists size overrides. The benchmark appends results; choose a fresh CSV filename when starting a new experiment. These commands generate timing evidence only; the Windows sampler above separately records process-memory observations.
 
-## Current recorded results
+## Recorded results
 
-The following is a summary of data committed at revision `56abe08`, not a new benchmark run. The timing CSV contains 27 five-run measurements covering W1-W3 and M4 cases, all marked `Release -O2 sanitize=OFF counters=ON`. It includes main/STL and selected hybrid policies. Seeds, machine details, and command provenance should accompany the final data; the existing timing CSV does not contain a seed or full machine specification per row.
+The submitted data comes from `LARGE_RUNS=5 PUBLISH=1 bash bench/run_all.sh` (seed 42), followed by the one-structure swaps on W1, W2 and W3 at N = 100,000 and the M4 inputs above, on the machine listed below. Every command is parsed before the clock starts, and every timing is the median of 5 runs.
 
-M2 results currently extend through 100,000 subscriptions. The DDR records a memory-limited attempt at 1,000,000; that required point remains pending. New automated runs create their own manifests and machine metadata.
+| File | Contents |
+| --- | --- |
+| `results/results.csv` | Timings and per-structure counters, counters ON (used by the plots) |
+| `results/timings.csv` | The same runs with counters compiled out (use these for time comparisons) |
+| `results/m1.csv` | M1: average and maximum comparisons/visits per command type |
+| `results/m5.csv` | M5: bytes per stored element |
+| `results/manifest.csv` | Every generated workload: size, events, seed, command count, checksum |
+| `results/plots/` | `M2_W1.png`, `M2_W2.png`, `M2_W3.png`, `M3_alternative_comparison.png` |
+| `results/memory.csv` | Supplementary whole-process memory for the M4 inputs (Windows) |
 
-### M3: one structure replaced
+Coverage: W1 and W3 at N = 1,000 / 10,000 / 100,000 / 1,000,000; W2 and W4 up to 100,000 (W2 at 1,000,000 needs tens of GB of memory). `docs/DDR.md` part 5 has the tables and their interpretation.
 
-At 100,000 subscriptions and 10,000 event commands, each replay contains 110,000 commands. Values below come from `results/results.csv`. The ratio is **hybrid runtime / all-custom runtime**; below 1 means the STL replacement took less time.
+## STATS
 
-| Comparison | Workload | Main ns/command | Hybrid ns/command | Hybrid / main |
-| --- | --- | ---: | ---: | ---: |
-| DList / std::list | W2 | 340,710.0 | 266,188.0 | 0.781 |
-| TopicTrie / hash map | W1 | 50,809.1 | 48,581.5 | 0.956 |
-| AvlTree / std::map | W3 | 59,028.0 | 59,374.8 | 1.006 |
-
-These whole-service measurements do not directly establish isolated container speedups. Do not compare timing rows from different machines or build configurations as if the conditions were identical. Small differences, particularly the price-index result, need caution when drawing conclusions.
-
-### Sampled peak process memory
-
-Values below come from `results/memory.csv` and are whole-process MiB, not bytes per element.
-
-| M4 case | Main MiB | Hybrid MiB | Hybrid policy |
-| --- | ---: | ---: | --- |
-| M4_LIST | 266.91 | 265.96 | `stl_list` |
-| M4_TOPIC | 19.98 | 19.57 | `stl_topics` |
-| M4_PRICE | 142.05 | 138.69 | `stl_price` |
-
-See `docs/DDR.md` for the full M4 measurements and the explanations behind each workload.
-
-## STATS and remaining evidence
-
-`STATS` reports time, subscriptions, users, publications, and counters for `sub_list`, `topics`, and `price_index`. It reports comparisons, visits, allocations, moves, and any instrumented extras. STL comparator/hash instrumentation is now present, but counters still do not capture every nested-container allocation or equivalent internal movement. Use definitions from the DDR when comparing them.
-
-Remaining evidence and submission work:
-
-- Add M1 average and maximum counter changes per command type. The current M1 DDR table contains per-replay totals instead.
-- Move parsing outside the timed replay before claiming the required parsing-free timings. Regenerate timing-dependent evidence after that change.
-- Complete the 1,000,000-subscription measurements, or clearly document the resource limitation if the attempt fails.
-- Correct the M3 per-command plot denominator and regenerate the image.
-- Supplement process memory with M5 bytes-per-stored-element estimates.
-- Finish each structure's DDR verdict and identify its owner, complete contribution statements, record team roles and dates, and prepare the final demo command file.
-- Rerun final tests and sanitizer checks after code changes, and validate on SCU ECC.
+`STATS` reports time, subscriptions, users, publications, and counters for `sub_list`, `topics`, and `price_index`: comparisons, visits, allocations, moves, and any instrumented extras (such as `hash_calls`). The STL wrappers count their comparator and hash calls, but STL internals do not expose equivalent move counts, so compare counters using the definitions in the DDR.
 
 ## Demo
 
@@ -403,9 +379,9 @@ Apple M4 (10-core), 24 GB RAM, macOS 15.7.4, Apple clang 17.0.0 (arm64), CMake 4
 | `samples/` | Starter scripts and expected Project 2 output |
 | `tools/` | Seeded workload generators |
 | `bench/` | Replay benchmark, automation, M4 generator, and Windows memory sampler |
-| `results/` | Timing CSV, memory CSV, plots, experiment directories, and plotting code |
+| `results/` | Benchmark CSVs (timings, counters, M1, M5, manifest), plots, and the plotting script |
 | `logs/` | Sanitizer evidence |
 | `docs/DDR.md` | Requirements, candidates, predictions, measurements, and verdicts |
-| `docs/team_contributions.md` | Contribution statements to complete for each team member |
+| `docs/CONTRIBUTIONS.md` | One contribution paragraph per student |
+| `docs/TEAM.md` | Structure owners, roles and schedule |
 
-Keep predictions recorded before measurements and preserve the original predictions when writing the final verdicts. Update this README and the stored evidence after the remaining work above is complete.

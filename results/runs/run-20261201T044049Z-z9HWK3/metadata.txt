@@ -1,0 +1,45 @@
+started_utc=2026-12-01T04:40:49Z
+project_root=/Users/pyoung/Downloads/CSEN-79---Final
+mode=full
+sizes=1000 10000 100000 1000000
+workloads=W1 W2 W3 W4
+seed=42
+impl=both
+team=team6
+inbox=10
+timed_runs=5
+large_size=1000000
+large_runs=5
+large_workloads=W1 W3
+events_cap=10000
+counter_modes=ON OFF
+timing=Release -O2, SANITIZE=OFF; bench.cpp includes execute(line) parsing
+N=number of generated SUB commands; kit CSV n=number of replayed commands
+Darwin Apple-Mac-1912.local 24.6.0 Darwin Kernel Version 24.6.0: Mon Jan 19 22:01:41 PST 2026; root:xnu-11417.140.69.708.3~1/RELEASE_ARM64_T8132 arm64
+ProductName:		macOS
+ProductVersion:		15.7.4
+BuildVersion:		24G517
+Apple M4
+25769803776
+cmake version 4.2.1
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+
+Input source SHA-256 checksums:
+54f3511b50033e5f9c90d3251ef5dbf7663ddb0948c33b01be6f7dbf54c57afd  include/team6/StlMap.h
+9da6c866c29f3714d63b98c889ac8638ea4a910225cdef1cd0605927c4b4da8d  include/team6/Parser.h
+983658cc900cb7de3d52e3244a739a80b4ddcca17a9cfd46abe807784573c8e0  include/team6/DList.h
+55466891b3e03683ec792a038bc64b0556108f4d799e8b8ad2c4eefdd98d74a6  include/team6/TopicTrie.h
+07480ae0720c49cf8c1da91bc7cf457e515ee92ac79d103553ef0f36ec216e28  include/team6/Impls.h
+ecc32d07a7be26cc38f166f1edab73fff3a3a872b012786a4c3d0b83a7d74003  include/team6/AlertService.h
+ec6208165b0a1d91940b1d6465158c0ccae1f4bacc59f384e0236233fde671d6  include/team6/StlList.h
+01093310fd98e7fe6bb8b6aecd11d87ae841c9376c8e4aba7c11b66bdc917803  include/team6/StlTrie.h
+fa73a9bc9562aa1ab8907ee4d4dddfa1f0317cd30ebefd741039c496d2e86e96  include/team6/RingBuffer.h
+3fa6dda8d205cede1c5d01ac9ebe447ffa42d14547a42a7d18e9dae5f95ba5f5  include/team6/AvlTree.h
+b89d48949404cbff4108ef66b665d6b13ec427b3fd4690394a106d11a656c03b  include/kit/bench.h
+ee8b1748caff7f1309d45899d4b91de46fa802efd7964f32fba8a65e280922b5  include/kit/counters.h
+435ae42133ff97c5696c73cc1ce2327b5fa2c744d9a1d2ea43b1cc608b658ac2  bench/run_all.sh
+e1e2addf79e49eeaaa7942297ac4bb64b90392322da74a7581d69188b3853cdd  bench/bench.cpp
+a9ee995912e6bb185edd8439ac154f7392860472dc1f0fc8d59dc9e2541476c4  tools/rng.h
+1813e100c5fa80ba719f19e352db66efb02a22c33dfacf321030ac4265f65243  tools/gen_alerts.cpp
+1ca9b99f54ca668b6d552f26350723f3d8b50424cf3032c30f724455b1bd6fd1  tools/gen_orderbook.cpp
