@@ -173,6 +173,34 @@ TEST_CASE("AvlTree: lower_bound") {
     REQUIRE(it->key == 10);
 }
 
+TEST_CASE("AvlTree: inclusive range traversal and erase by key") {
+    team6::AvlTree<int, int> tree;
+    tree.insert(1, 10);
+    tree.insert(2, 20);
+    tree.insert(2, 21);
+    tree.insert(3, 30);
+    tree.insert(4, 40);
+
+    std::vector<std::pair<int, int>> values;
+    tree.for_each_in_range(2, 3, [&](int key, int value) {
+        values.emplace_back(key, value);
+    });
+    const std::vector<std::pair<int, int>> expected{{2, 20}, {2, 21}, {3, 30}};
+    CHECK(values == expected);
+
+    values.clear();
+    tree.for_each_in_range(5, 7, [&](int key, int value) {
+        values.emplace_back(key, value);
+    });
+    CHECK(values.empty());
+
+    CHECK(tree.erase(2));
+    CHECK_FALSE(tree.erase(2));
+    CHECK(tree.find(2) == nullptr);
+    CHECK(tree.size() == 3);
+    CHECK(tree.check_invariants());
+}
+
 TEST_CASE("AvlTree: erasing one value from a duplicate key") {
     team6::AvlTree<int, int> tree;
 

@@ -41,6 +41,33 @@ TEST_CASE("TopicTrie: insertion and exact lookup") {
     REQUIRE(trie.check_invariants());
 }
 
+TEST_CASE("TopicTrie: get_or_create reuses topic payloads and visits prefixes") {
+    team6::TopicTrie<std::vector<int>> trie;
+    trie.get_or_create("news").push_back(1);
+    trie.get_or_create("news").push_back(2);
+    trie.get_or_create("news/sports/soccer").push_back(3);
+
+    CHECK(trie.size() == 2); // One payload per topic, not per payload element.
+    REQUIRE(trie.find("news") != nullptr);
+    CHECK(trie.find("news")->size() == 1);
+    const std::vector<int> expected_payload{1, 2};
+    CHECK(trie.find("news")->front() == expected_payload);
+    CHECK(trie.check_invariants());
+
+    std::vector<int> depths;
+    trie.for_each_on_path("news/sports/soccer/extra",
+        [&](int depth, std::vector<int>& payload) {
+            depths.push_back(depth);
+            CHECK_FALSE(payload.empty());
+        });
+    CHECK(depths == std::vector<int>{1, 3});
+
+    const std::size_t old_size = trie.size();
+    trie.for_each_on_path("weather/today", [](int, std::vector<int>&) {});
+    CHECK(trie.size() == old_size); // Lookup never creates nodes or payloads.
+    CHECK(trie.check_invariants());
+}
+
 TEST_CASE("TopicTrie: prefix matching") {
     team6::TopicTrie<int> trie;
 

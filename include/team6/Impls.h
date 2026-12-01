@@ -32,7 +32,7 @@ namespace team6 {
 
     struct MainImpl {
         using SubList = DList<SubId>;
-        using Topics = TopicTrie<SubId>;
+        using Topics = TopicTrie<SubList>;
         using PriceIndex = AvlTree<PriceKey, SubId>;
     };
 

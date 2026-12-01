@@ -587,6 +587,26 @@ public:
         return erased;
     }
 
+    // Remove the key and all values stored at it.
+    bool erase(const K& key) {
+        return erase_key(key);
+    }
+
+    // Visit every key-value pair in the inclusive sorted range [low, high].
+    template <class Visitor>
+    void for_each_in_range(const K& low, const K& high, Visitor visitor) const {
+        for (auto it = lower_bound(low); it != end(); ++it) {
+            KIT_COUNT(stats_, comparisons);
+            if (high < it->key)
+                break;
+
+            for (const V& value : it->values) {
+                KIT_COUNT(stats_, visits);
+                visitor(it->key, value);
+            }
+        }
+    }
+
     // Find the first key that is not less than the given key.
     const_iterator lower_bound(const K& key) const {
         std::vector<const Node*> path;

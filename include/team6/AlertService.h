@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "team6/Impls.h"
 #include "team6/Parser.h"
 #include "team6/RingBuffer.h"
+#include "kit/counters.h"
 
 namespace team6 {
 
@@ -21,7 +23,19 @@ namespace team6 {
     class AlertService {
     public:
         AlertService(std::ostream& out, bool quiet, std::size_t inbox_k)
-            : out_(out), quiet_(quiet), k_(inbox_k) {}
+            : out_(out), quiet_(quiet), k_(inbox_k) {
+            // STL wrappers keep counters per template specialization, so reset
+            // them for each fresh service run. Hand-built structures own their
+            // counters per instance and start at zero naturally.
+            if constexpr (std::is_same_v<Impl, StlImpl>) {
+                using SubList = typename Impl::SubList;
+                using Topics = typename Impl::Topics;
+                using PriceIndex = typename Impl::PriceIndex;
+                SubList::reset_stats();
+                Topics::reset_stats();
+                PriceIndex::reset_stats();
+            }
+        }
 
         void execute(const std::string& line) {
             Command cmd = parse(line);
@@ -70,7 +84,29 @@ namespace team6 {
             out_ << "STATS users " << users_.size() << '\n';
             out_ << "STATS publications " << publications_.size() << '\n';
 
-            // TODO Real counters
+            kit::Counters list_stats;
+            kit::Counters topic_stats;
+            kit::Counters price_stats;
+
+            using SubList = typename Impl::SubList;
+            using Topics = typename Impl::Topics;
+            using PriceIndex = typename Impl::PriceIndex;
+            if constexpr (std::is_same_v<Impl, StlImpl>) {
+                list_stats = SubList::stats();
+                topic_stats = Topics::stats();
+                price_stats = PriceIndex::stats();
+            } else {
+                topic_stats = trie_.stats();
+                trie_.for_each_payload([&](const SubList& list) {
+                    list_stats += list.stats();
+                });
+                for (const auto& entry : items_)
+                    price_stats += entry.second.index.stats();
+            }
+
+            print_counter_stats("sub_list", list_stats);
+            print_counter_stats("topics", topic_stats);
+            print_counter_stats("price_index", price_stats);
         }
 
         // Current time in minutes since D0 00:00
@@ -106,6 +142,18 @@ namespace team6 {
         // Prints a line unless --quiet
         void print_line(const std::string& line) const {
             if (!quiet_) out_ << line << '\n';
+        }
+
+        void print_counter_stats(const char* name,
+                                 const kit::Counters& counters) const {
+            out_ << "STATS " << name
+                 << " comparisons=" << counters.comparisons
+                 << " visits=" << counters.visits
+                 << " allocations=" << counters.allocations
+                 << " moves=" << counters.moves;
+            for (const auto& item : counters.extra)
+                out_ << ' ' << item.first << '=' << item.second;
+            out_ << '\n';
         }
 
         // Returns the user, creating them with an inbox of size k_ if new
@@ -193,7 +241,7 @@ namespace team6 {
             if (sub.delivery == Delivery::Below)
                 items_[cmd.topic].index.erase(PriceKey{-sub.threshold, id});
             else
-                trie_.find(cmd.topic)->erase(sub.handle); // O(1) thanks to handle
+                trie_.get_or_create(cmd.topic).erase(sub.handle); // O(1) thanks to handle
 
             // Its heap entry stays behind; TICK skips it because the id is gone (lazy deletion)
             subscriptions_.erase(id); // Sub is invalid after this line!

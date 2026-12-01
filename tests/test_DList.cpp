@@ -2,6 +2,7 @@
 #include "team6/DList.h"
 
 #include <utility>
+#include <vector>
 
 TEST_CASE("DList: empty operations and reuse") {
     team6::DList<int> list;
@@ -45,6 +46,22 @@ TEST_CASE("DList: push at both ends and erase a middle handle") {
     REQUIRE(back.has_value());
     CHECK(*back == 20);
     CHECK(list.empty());
+    CHECK(list.check_invariants());
+}
+
+TEST_CASE("DList: common handle type and for_each visit values in order") {
+    team6::DList<int> list;
+    team6::DList<int>::handle_type first = list.push_back(4);
+    list.push_back(8);
+    list.push_back(12);
+
+    std::vector<int> values;
+    list.for_each([&](int value) { values.push_back(value); });
+    const std::vector<int> expected{4, 8, 12};
+
+    CHECK(first != nullptr);
+    CHECK(values == expected);
+    CHECK(list.stats().visits == 3);
     CHECK(list.check_invariants());
 }
 

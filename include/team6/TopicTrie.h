@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -325,6 +326,85 @@ public:
     ~TopicTrie() {
         clear();
         delete root_;
+    }
+
+    // Return the payload for an exact topic, creating the topic path and
+    // one default payload if necessary.
+    T& get_or_create(const std::string& topic) {
+        if (!valid_topic(topic))
+            throw std::invalid_argument("invalid topic");
+
+        Node* current = root_;
+        std::size_t start = 0;
+        while (start < topic.size()) {
+            std::size_t end = topic.find('/', start);
+            if (end == std::string::npos)
+                end = topic.size();
+
+            const std::string segment = topic.substr(start, end - start);
+            Node* child = find_child(current, segment);
+            if (child == nullptr) {
+                child = new Node(segment, current);
+                KIT_COUNT(stats_, allocations);
+                child->next_sibling = current->first_child;
+                current->first_child = child;
+            }
+
+            current = child;
+            start = end + 1;
+        }
+
+        if (current->values.empty()) {
+            current->values.emplace_back();
+            ++size_;
+            KIT_COUNT(stats_, allocations);
+        }
+        return current->values.front();
+    }
+
+    // Visit existing topic prefixes from shortest to longest. This is
+    // read-only with respect to the trie: missing nodes are never created.
+    template <class Visitor>
+    void for_each_on_path(const std::string& topic, Visitor visitor) {
+        if (!valid_topic(topic))
+            return;
+
+        Node* current = root_;
+        std::size_t start = 0;
+        int depth = 0;
+        while (start < topic.size()) {
+            std::size_t end = topic.find('/', start);
+            if (end == std::string::npos)
+                end = topic.size();
+
+            const std::string segment = topic.substr(start, end - start);
+            current = find_child(current, segment);
+            if (current == nullptr)
+                return;
+
+            ++depth;
+            if (!current->values.empty()) {
+                KIT_COUNT(stats_, visits);
+                visitor(depth, current->values.front());
+            }
+            start = end + 1;
+        }
+    }
+
+    // Visit all stored payload values without changing operation counters.
+    // This is useful for collecting per-payload statistics.
+    template <class Visitor>
+    void for_each_payload(Visitor visitor) const {
+        auto walk = [&](auto&& self, const Node* node) -> void {
+            for (const Node* child = node->first_child;
+                 child != nullptr;
+                 child = child->next_sibling) {
+                for (const T& value : child->values)
+                    visitor(value);
+                self(self, child);
+            }
+        };
+        walk(walk, root_);
     }
 
     // Insert a value at an exact topic.

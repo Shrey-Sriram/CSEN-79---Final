@@ -27,13 +27,15 @@ public:
             : data(std::move(value)), prev(nullptr), next(nullptr) {}
     };
 
+    using handle_type = Node*;
+
 private:
 
     Node* head_;
     Node* tail_;
     std::size_t size_;
 
-    kit::Counters stats_;
+    mutable kit::Counters stats_;
 
     // Deletes all nodes without changing the counters.
     void destroy_nodes() noexcept {
@@ -136,6 +138,17 @@ public:
         KIT_COUNT(stats_, moves);
 
         return node;
+    }
+
+    // Calls visitor(value) for every element, from front to back.
+    template <class Visitor>
+    void for_each(Visitor visitor) const {
+        const Node* current = head_;
+        while (current != nullptr) {
+            KIT_COUNT(stats_, visits);
+            visitor(current->data);
+            current = current->next;
+        }
     }
 
     // Insert at the beginning
