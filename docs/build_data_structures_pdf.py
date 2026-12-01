@@ -26,8 +26,20 @@ YELLOW = (255, 210, 110)
 BLACK = (23, 25, 27)
 WHITE = (250, 248, 244)
 
-FONT_REG = Path(r"C:\Windows\Fonts\arial.ttf")
-FONT_BOLD = Path(r"C:\Windows\Fonts\arialbd.ttf")
+def _first_font(*paths):
+    """Arial on Windows, macOS or Linux (first path that exists)."""
+    for path in paths:
+        if Path(path).exists():
+            return Path(path)
+    raise FileNotFoundError("Arial not found; install it or edit FONT_REG/FONT_BOLD")
+
+
+FONT_REG = _first_font(r"C:\Windows\Fonts\arial.ttf",
+                       "/System/Library/Fonts/Supplemental/Arial.ttf",
+                       "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf")
+FONT_BOLD = _first_font(r"C:\Windows\Fonts\arialbd.ttf",
+                        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                        "/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf")
 
 
 def color_pdf(rgb):
@@ -120,20 +132,20 @@ def make_performance_pages():
     plots = ROOT / "results" / "plots"
     pages = []
 
-    p = PerformancePage(5, "M1  /  Operation counts",
-                        "One replay at 100k subscriptions; counters describe internal work and differ by implementation.")
+    p = PerformancePage(5, "M1  /  Operation counts per command",
+                        "Average and maximum work per command at 100k subscriptions (results/m1.csv), for the structure each command uses.")
     # A compact, readable comparison table; all figures are from the current results.csv.
-    headers = [(50, "STRUCTURE / RUN"), (290, "COMPARISONS"), (430, "VISITS"),
-               (560, "ALLOCATIONS"), (700, "MOVES"), (820, "NOTE")]
+    headers = [(50, "STRUCTURE / COMMAND"), (290, "AVG COMPARISONS"), (430, "MAX COMPARISONS"),
+               (560, "AVG VISITS"), (700, "MAX VISITS"), (820, "NOTE")]
     for x, label in headers:
         p.text(x, 132, label, 9, ORANGE, True)
     rows = [
-        ("DList  ·  W2", "custom", "0", "23.09M", "85,864", "86,125", "list walks"),
-        ("", "std::list", "0", "23.09M", "85,864", "0*", "same visits"),
-        ("TopicTrie  ·  W1", "custom", "3.75M", "3.77M", "1,048", "0", "sibling scans"),
-        ("", "unordered_map", "188k", "20.6k", "523", "0", "189.7k hashes"),
-        ("AvlTree  ·  W3", "custom", "5.98M", "3.92M", "88,463", "61,968", "price storm"),
-        ("", "std::map", "1.68M", "3.78M", "88,463", "0*", "same range work"),
+        ("DList  ·  W2 PUB", "custom", "0", "0", "3,322", "19,173", "list walk"),
+        ("", "std::list", "0", "0", "3,322", "19,173", "same visits"),
+        ("TopicTrie  ·  W1 PUB", "custom", "32.3", "62", "35.2", "65", "sibling scans"),
+        ("", "unordered_map", "2.9", "3", "3.0", "3", "one hash per prefix"),
+        ("AvlTree  ·  W3 PRICE", "custom", "459", "66,092", "459", "66,091", "range walk"),
+        ("", "std::map", "16.0", "20", "443", "66,074", "same keys reached"),
     ]
     y0, rh = 158, 48
     for i, row in enumerate(rows):
@@ -147,8 +159,8 @@ def make_performance_pages():
             p.text(x, y + 7, value, 9.5, INK if x != 820 else MUTED, x != 820)
     p.rect(42, 454, 875, 48, (50, 43, 39), ORANGE, 1)
     p.text(56, 462, "Interpretation", 9, ORANGE, True)
-    p.text(56, 478, "Hot-topic PUB is dominated by subscriber visits. Trie sibling checks are costlier here than map lookups.", 10, INK)
-    p.text(56, 492, "* STL move counters are not exposed; zero means unreported, not zero internal movement.", 8.5, MUTED)
+    p.text(56, 478, "Both lists walk every subscriber. The trie scans sibling chains (about 10x the map's comparisons). AVL counts a check per key in range.", 10, INK)
+    p.text(56, 492, "TICK, INBOX and HISTORY touch none of the three structures. Every command type is in results/m1.csv.", 8.5, MUTED)
     pages.append(p)
 
     workload_info = [
@@ -158,14 +170,14 @@ def make_performance_pages():
     ]
     for number, (title, description, filename) in enumerate(workload_info, 6):
         p = PerformancePage(number, f"M2  /  Scaling  ·  {title}",
-                            f"{description}  Measured N = 1k, 10k, 100k; N = 1M is still pending.")
+                            f"{description}  " + ("Measured N = 1k, 10k, 100k (1M needs tens of GB for this workload)." if "W2" in title else "Measured N = 1k, 10k, 100k, 1M."))
         p.image(plots / filename, 20, 112, 920, 399)
         pages.append(p)
 
     p = PerformancePage(9, "M3  /  One structure swapped at a time",
                         "Whole-service time per command at 100k subscriptions; the other two custom structures stay in place.")
     p.image(plots / "M3_alternative_comparison.png", 20, 112, 920, 385)
-    p.text(40, 500, "STL swap wins on W1 and W2; AVL and std::map are effectively tied on W3. These are hybrid service timings, not isolated container timings.", 9.5, INK)
+    p.text(40, 500, "Every swap is within about 7% (close to run-to-run noise): alert delivery dominates whole-service time. Predicted ours/STL: 1.1, 1.4, 1.8.", 9.5, INK)
     pages.append(p)
 
     p = PerformancePage(10, "M4  /  Adversarial workloads",
@@ -174,9 +186,9 @@ def make_performance_pages():
     for x, label in cols:
         p.text(x, 139, label, 8.8, ORANGE, True)
     m4rows = [
-        ("DList / std::list", "100k users; 10 hot-topic publishes", "12,732", "13,433", "1.055×", "custom 5% faster"),
-        ("TopicTrie / unordered_map", "10k siblings; publish first child 1k times", "22,300", "1,397", "0.0626×", "hash map much faster"),
-        ("AvlTree / std::map", "100k sorted thresholds; large price drop", "2,200", "2,197", "0.9986×", "near tie"),
+        ("DList / std::list", "100k users; 10 hot-topic publishes", "5,794", "5,608", "0.968×", "within 3%"),
+        ("TopicTrie / unordered_map", "10k siblings; publish first child 1k times", "32,913", "386", "0.0117×", "trie 85x slower"),
+        ("AvlTree / std::map", "100k sorted thresholds; large price drop", "574", "575", "1.002×", "tie: AVL stays balanced"),
     ]
     for i, row in enumerate(m4rows):
         y = 178 + i * 83
@@ -193,15 +205,15 @@ def make_performance_pages():
     p.text(55, 488, "Both list variants still visit 1M subscribers across the 10 publishes; the AVL/map price timings stay close.", 9, MUTED)
     pages.append(p)
 
-    p = PerformancePage(11, "M5  /  Peak working set",
-                        "Approximate whole-process peak memory on the M4 inputs; Windows sampled the process every 5 ms.")
-    cols = [(54, "PAIR / INPUT"), (480, "CUSTOM MiB"), (610, "STL MiB"), (740, "STL CHANGE"), (850, "READING")]
+    p = PerformancePage(11, "M5  /  Bytes per stored element",
+                        "sizeof of each node plus its extra heap block on this compiler (bench --m5, results/m5.csv).")
+    cols = [(54, "PAIR / ELEMENT"), (480, "CUSTOM BYTES"), (610, "STL BYTES"), (740, "STL CHANGE"), (850, "READING")]
     for x, label in cols:
         p.text(x, 139, label, 8.8, ORANGE, True)
     m5rows = [
-        ("DList / std::list", "100k subscribers, 10 publishes", "266.91", "265.96", "−0.36%", "nearly same"),
-        ("TopicTrie / unordered_map", "10k topics, 1k publishes", "19.98", "19.57", "−2.03%", "small change"),
-        ("AvlTree / std::map", "100k thresholds, price drop", "142.05", "138.69", "−2.36%", "small change"),
+        ("DList / std::list", "per subscriber id (id + 2 pointers)", "24", "24", "0%", "same node"),
+        ("TopicTrie / unordered_map", "per topic (node + its subscriber list)", "152", "72", "−53%", "bigger list object"),
+        ("AvlTree / std::map", "per threshold (node + one-id vector)", "80", "56", "−30%", "extra vector block"),
     ]
     for i, row in enumerate(m5rows):
         y = 178 + i * 83
@@ -214,8 +226,8 @@ def make_performance_pages():
         p.text(850, y + 13, row[5], 8.5, INK)
     p.rect(42, 442, 875, 62, (50, 43, 39), ORANGE, 1)
     p.text(55, 452, "How to read this", 9, ORANGE, True)
-    p.text(55, 471, "All three STL swaps used slightly less peak process memory in these runs, but the differences were small.", 9.5, INK)
-    p.text(55, 488, "The measurement includes input and shared service state; it does not isolate container memory.", 9, MUTED)
+    p.text(55, 471, "At 100k elements: lists 2.4 MB each; topics 15.2 vs 7.2 MB; thresholds 8.0 vs 5.6 MB.", 9.5, INK)
+    p.text(55, 488, "Whole-process peak memory (Windows, results/memory.csv) differed by only 0.4-2.4%: shared service state dominates.", 9, MUTED)
     pages.append(p)
     return pages
 
