@@ -100,25 +100,26 @@ at_oldest() - Return the i-th oldest line kept, O(1)
 size() - Number of lines kept
 
 ## 4. Prediction:
-[ All ratios compare speed at N = 100,000: our speed ÷ STL speed. 0.9 means ours runs at 90% of the STL version's speed (about 10% slower); above 1 means ours is faster. ]
+Note: All ratios are our time ÷ STL time at N = 100,000; above 1 means our structure is slower.
 
 ### DList vs. std::list
 
-We predict that our implementation will have an expected overhead ratio at around 0.9:1 as compared to using the basestd::list. While both have the same Big-O, O(n), Dlist counts moves that the STL implementation doesn't, which can affect timings to be slower.
+Both implementations perform around the same work when it comes to appending, erasing, and traversing. Typically, we see O(1) for the first two and O(n) for the latter (traversal). We predict that our implementation will have an expected overhead ratio at around 1.1:1 as compared to using the base std::list. While both have the same Big-O for every operation, DList counts allocations and moves that the STL implementation doesn't, specifically, during insertion and deletion, which we contend slightly complicates the process and contributes to the ~0.1 difference. Even when the counter is disabled, we still believe std::list will be faster because it might be simple but it was written by library experts. 
 
-**Expected ratio at N = 100,000:** DList / `std::list` = 0.9:1.
+**Expected ratio at N = 100,000:** DList / `std::list` = 1.1:1
 
 ### TopicTrie vs. std::unordered_map of full paths
 
-Since we use a sibling pointer search method, ours might be a bit slower since it examines more leaf nodes, but STL’s list acts like a map that can look up things more efficiently. We store our payload in a vector<T>, but the app only needs one subscriber-list for each topic.
+Our TopicTrie follows a sibling chain in order to find the required segment. For example, finding news/sports/soccer requires finding news, then sports, then soccer, which can definitely involve examining several siblings at each level (including internal nodes and leaves). Since STL’s unordered_map implementation is a hash map, it does one hash lookup per prefix, each costing O(L) to hash plus a substring allocation. The unordered_map scales well (average O(1) per lookup), but its costs are hashing whole strings, allocating the substrings, occasional rehashing as it grows, and more memory per entry. We store our payload in a vector<T>, so each node pays for a vector that holds just one list, an extra pointer hop and extra memory. We expect the trie's sibling scans to cost more than the map's few hash lookups, so the trie should be slower.
 
-**Expected ratio at N = 100,000:** TopicTrie / `std::unordered_map` = 0.6:1.
+**Expected ratio at N = 100,000:** TopicTrie / `std::unordered_map` = 1.4:1
 
 ### AvlTree vs. std::map
 
-Creating a new key allocates tree node and storage for its initial vector element. The per-node value vectors may have additional overhead. 
+Both are O(log n) for insert and erase, and O(log n + k) for the range query, so the difference is only constant factors. Our AvlTree implementation stores each key’s value in a separate vector. Creating a new key, therefore, allocates a tree node and storage for a vector’s initial value. Each key is unique because PriceKey includes the subscription id, so each vector only ever holds one id, and the flexibility of the vector adds some overhead without much benefit. The per-node value vectors may have additional overhead (additional allocations without a purpose). AVL balancing can keep the tree shallow for search efficiency, but insertions now must update heights and occasionally perform rotations, which adds up to our 1.8:1 guess.
 
-**Expected ratio at N = 100,000:** AvlTree / `std::map` = 0.75:1.
+**Expected ratio at N = 100,000:** AvlTree / `std::map` = 1.8:1
+
 
 ## Big-O Complexity Comparison
 
