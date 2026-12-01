@@ -1,19 +1,19 @@
 #pragma once
 
 #include <algorithm>
+#include <climits>
 #include <cstdint>
 #include <iostream>
-#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <deque>
 #include <functional>
 #include <queue>
 
 #include "team6/Impls.h"
 #include "team6/Parser.h"
+#include "team6/RingBuffer.h"
 
 namespace team6 {
 
@@ -88,7 +88,7 @@ namespace team6 {
         };
 
         struct User {
-            std::deque<std::string> inbox; // Full ALERT lines, newest last
+            RingBuffer<std::string> inbox; // Last k_ ALERT lines
             std::vector<std::string> history;
             std::unordered_map<std::string, SubId> subs; // Topic -> sub id
 
@@ -113,27 +113,28 @@ namespace team6 {
             return users_.try_emplace(name, k_).first->second;
         }
 
-        // Sends one alert: prints it and saves it in the indobx and history
+        // Sends one alert: prints it and saves it in the inbox and history
         void deliver(const std::string& user, const std::string& topic,
                      const std::string& message, long long time) {
-            User& u = users_[user];
+            User& u = get_user(user);
             std::string line = "ALERT " + format_time(time) + " " + user + " " 
                                + topic + " " + message;
             print_line(line);
             u.inbox.push(line);
-            u.history.push_back(forat_time(time) + " ALERT " + topic + " " + message);
+            u.history.push_back(format_time(time) + " ALERT " + topic + " " + message);
         }
 
-        void command_sub(const std::vector<std::string>& words) {
+        // SUB <user> <topic> [...]
+        void command_sub(const Command& cmd) {
             User& user = get_user(cmd.user);
 
             // Same exact topic twice is an error (not a replace)
-            if (users.subs.count(cmd.topic)) {
+            if (user.subs.count(cmd.topic)) {
                 print_line("ERROR already subscribed " + cmd.user + " " + cmd.topic);
                 return;
             }
 
-            SubId id = ++next_id_;
+            SubId id = next_id_++;
             Subscription sub;
             sub.id = id;
             sub.user = cmd.user;
@@ -164,7 +165,7 @@ namespace team6 {
             if (sub.delivery == Delivery::Below)
                 items_[cmd.topic].index.insert(PriceKey{-sub.threshold, id}, id);
             else
-                sub.hanadle = trie_.get_or_create(cmd.topic).push_back(id);
+                sub.handle = trie_.get_or_create(cmd.topic).push_back(id);
             
             if (sub.delivery == Delivery::At || sub.delivery == Delivery::Every)
                 schedule_.push({sub.next_due, id});
@@ -178,37 +179,37 @@ namespace team6 {
             print_line("OK SUB " + cmd.user + " " + cmd.topic);
         }
 
-        void command_unsub(const std::vector<std::string>& words) {
-            auto user_it = useres_.find(cmd.user);
+        void command_unsub(const Command& cmd) {
+            auto user_it = users_.find(cmd.user);
             if (user_it == users_.end() || !user_it->second.subs.count(cmd.topic)) {
                 print_line("ERROR not subscribed " + cmd.user + " " + cmd.topic);
                 return;
             }
 
-            Userg& user = user_it->second;
-            SubId& id = user.subs[cmd.topic];
+            User& user = user_it->second;
+            SubId id = user.subs[cmd.topic];
             Subscription& sub = subscriptions_[id];
 
-            std::uint64_t found = 0;
-            if (sub.delivery == Delivery::Below) {
+            if (sub.delivery == Delivery::Below)
                 items_[cmd.topic].index.erase(PriceKey{-sub.threshold, id});
             else
                 trie_.find(cmd.topic)->erase(sub.handle); // O(1) thanks to handle
 
             // Its heap entry stays behind; TICK skips it because the id is gone (lazy deletion)
             subscriptions_.erase(id); // Sub is invalid after this line!
-            users.subs.erase(cmd.topic);
+            user.subs.erase(cmd.topic);
 
-            user.history.push_back(format_time(now_), "UNSUB " + cmd.topic);
+            user.history.push_back(format_time(now_) + " UNSUB " + cmd.topic);
             print_line("OK UNSUB " + cmd.user + " " + cmd.topic);
         }
 
         // PUB <topic> <message>
-        void command_pub(const std::string& topic, const std::string& message) {
-            // Store the publication once; held subscriptions keep only its index            publications_.push_back({cmd.topic, cmd.message});
+        void command_pub(const Command& cmd) {
+            // Store the publication once; held subscriptions keep only its index
+            publications_.push_back({cmd.topic, cmd.message});
             std::size_t index = publications_.size() - 1;
             
-            std::unordered_map<std::string, std::pair<int, SubId> best; // User -> (depth, id)
+            std::unordered_map<std::string, std::pair<int, SubId>> best; // User ->(depth, id)
             trie_.for_each_on_path(cmd.topic, [&](int depth, auto& list) {
                 list.for_each([&](SubId id) {
                     const std::string& user = subscriptions_[id].user;
@@ -232,7 +233,8 @@ namespace team6 {
             }
         }
 
-        void command_price(const std::string& item, long long new_price) {
+        // PRICE <item> <price>
+        void command_price(const Command& cmd) {
             ItemPrice& item = items_[cmd.topic]; // Topic holds the item name
 
             // Thresholds t with new < t <= previous. Keys store -t, so the range is flipped
@@ -258,11 +260,11 @@ namespace team6 {
             item.seen = true;
         }
 
-        void command_tick(long long minutes) {
+        void command_tick(const Command& cmd) {
             long long target = now_ + cmd.tick;
 
             // Fire every delivery due by target (soonest first)
-            while (!scheduled_.empty() && schedule_.top().first <= target) {
+            while (!schedule_.empty() && schedule_.top().first <= target) {
                 long long due = schedule_.top().first;
                 SubId id = schedule_.top().second;
                 schedule_.pop();
@@ -274,18 +276,19 @@ namespace team6 {
 
                 now_ = due;
                 for (std::size_t index : sub.held)
-                    delivery(sub.user, publications_[index].topic,
+                    deliver(sub.user, publications_[index].topic,
                              publications_[index].message, due);
                 sub.held.clear();
 
                 sub.next_due += sub.period; // Next firing
-                schedule_.push((sub.next_due, id));
+                schedule_.push({sub.next_due, id});
             }
 
             now_ = target;
             print_line("TIME " + format_time(now_));
         }
 
+        // INBOX <user> [n]
         void command_inbox(const Command& cmd) {
             auto it = users_.find(cmd.user);
             if (it != users_.end()) {
@@ -293,19 +296,20 @@ namespace team6 {
                 std::size_t count = k_;
                 if (cmd.n != -1 && static_cast<std::size_t>(cmd.n) < k_)
                     count = static_cast<std::size_t>(cmd.n);
-                std::size_t start = inbox.size() > cout ? inbox.size() - count : 0;
-                for (std::size_t i = start; i < history.size(); ++i)
-                    print_line(index.at_oldest(i));
+                std::size_t start = inbox.size() > count ? inbox.size() - count : 0;
+                for (std::size_t i = start; i < inbox.size(); ++i)
+                    print_line(inbox.at_oldest(i));
             }
             print_line("END");
         }
 
+        // HISTORY <user> [n]
         void command_history(const Command& cmd) {
             auto it = users_.find(cmd.user);
             if (it != users_.end()) {
                 const std::vector<std::string>& history = it->second.history;
                 std::size_t count = history.size(); // No n means everything
-                if (cmd.n 1= -1 && static_cast<std::size_t>(cmd.n) < count) 
+                if (cmd.n != -1 && static_cast<std::size_t>(cmd.n) < count) 
                     count = static_cast<std::size_t>(cmd.n);
                 for (std::size_t i = history.size() - count; i < history.size(); ++i)
                     print_line(history[i]);
@@ -329,4 +333,4 @@ namespace team6 {
         std::vector<Publication> publications_; // Every PUB, stored once
     };
 
-}; // namespace team6
+} // namespace team6
