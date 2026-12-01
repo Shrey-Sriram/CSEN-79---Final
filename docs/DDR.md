@@ -86,7 +86,7 @@ insert() - Add one price key and subscription id, O(log n)
 erase() - Remove one unique price key, O(log n)
 for_each_in_range() - Visit every key in [low, high] in sorted order, O(log n + k)
 
-### RingBuffer (extra structure)
+### RingBuffer
 
 Each user's last K alert lines in a fixed array that overwrites the oldest when full. It grew out of the team's original `Inbox.h`, made generic and given a deep copy (rule of three), because users live in an `unordered_map` that copies them.
 
@@ -101,6 +101,8 @@ size() - Number of lines kept
 
 ## 4. Prediction:
 Note: All ratios are our time ÷ STL time at N = 100,000; above 1 means our structure is slower.
+
+Our first predictions were committed in `09e2c92`, before any benchmark existed. The design changed afterwards (the DList moved from the inbox to the topic lists, and the AvlTree to price thresholds only), so the predictions below were revised for the final design in `7150bf2`, after a few early W1 test runs existed but before the measurements reported in part 5.
 
 ### DList vs. std::list
 

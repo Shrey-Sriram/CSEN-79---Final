@@ -146,6 +146,7 @@ mkdir -p bench/workloads results
 | W1 | Realistic topic popularity following a Zipf distribution |
 | W2 | Hot-topic workload with many users following `news/world` |
 | W3 | Price storm with most thresholds on one item and repeated price drops |
+| W4 | Price-index worst case: N thresholds on one item inserted in sorted order, then the price falls through them (generated inside `bench/run_all.sh`) |
 
 Keep the generator arguments and seed with every measurement. Large generated workloads are ignored by Git; preserve the commands, checksums, CSV results, and plots instead.
 
@@ -167,7 +168,9 @@ The benchmark appends CSV rows. Use a new output filename to separate experiment
 | `--runs N` | 5 timed runs, plus one discarded warm-up |
 | `--inbox K` | 10 |
 | `--team NAME` | `team6` |
-| `--output PATH` | `results/results.csv` |
+| `--output PATH` | `results/results.csv` (`results/m1.csv` with `--m1`, `results/m5.csv` with `--m5`) |
+| `--m1` | M1: one untimed replay recording average and maximum comparisons/visits per command type and structure (needs counters ON) |
+| `--m5` | M5: bytes per stored element for each structure and its alternative, from `sizeof` (no input file needed) |
 | `--help` | Print usage |
 
 Benchmark policies:
@@ -189,57 +192,55 @@ Use hybrid policies for M3 so that each comparison changes one structure. These 
     --workload W1 --impl all --runs 5 --output results/m3_replay.csv
 ```
 
-Each run creates a fresh service in quiet mode. File reading and command filtering happen before timing. The current timed loop calls `execute(line)`, so it **still includes command parsing**. This must be separated before claiming compliance with the assignment's requirement to parse input before starting the clock.
+Each run creates a fresh service in quiet mode. File reading, filtering and **parsing** happen before the clock starts: every line is parsed into a `Command` first, and the timed loop only calls `execute(command)`. Timing uses the kit's `steady_clock` median of five runs, and nothing is printed during timing.
 
-## Automated scaling and STL comparisons
-
-Start with the quick check:
+M1 and M5 come from the same program:
 
 ```sh
-bash bench/run_all.sh --smoke
+./build/bench bench/workloads/w1_100k.txt --workload W1 --impl both --m1   # appends to results/m1.csv
+./build/bench --m5                                                         # appends to results/m5.csv
 ```
 
-Then run the full experiment:
+## Automated checks and benchmarks
+
+`bench/run_all.sh` runs everything in two phases:
+
+1. **Checks:** Release build, `./build/tests`, the sample diff for `--impl=main` and `--impl=stl`, every `tests/scripts` file and `demo/demo.txt` with both implementations, the `--quiet` check, then the AddressSanitizer build and the logs in `logs/`. It stops at the first failure.
+2. **Benchmarks:** seeded workloads, main vs stl, with one counters-ON build (operation counts and M1) and one counters-OFF build (timings), plus M5.
 
 ```sh
-bash bench/run_all.sh
+bash bench/run_all.sh --checks-only        # correctness checks and ASan logs only (about 1 minute)
+bash bench/run_all.sh --smoke              # checks, then a tiny benchmark run (N=100)
+LARGE_RUNS=5 PUBLISH=1 bash bench/run_all.sh   # the full run used for the submitted results
+bash bench/run_all.sh --help               # every option
 ```
 
-The full script uses W1-W3, subscription sizes 1,000 / 10,000 / 100,000 / 1,000,000, seed 42, and `max(1000, subscriptions / 10)` events. It runs both implementations with five timed repetitions per measurement. Separate Release builds enable counters for operation counts and disable them for timings without counter overhead. Sanitizers are off for both builds.
+Defaults: W1, W2, W3 and W4 at N = 1,000 / 10,000 / 100,000 subscriptions, plus W1 and W3 at N = 1,000,000; seed 42; events = max(1,000, N/10), capped at 10,000 (`EVENTS_CAP`); five timed runs per measurement (`RUNS`, and `LARGE_RUNS` for N = 1,000,000). W2 is not run at 1,000,000 because half of all users follow one topic and the alerts it generates need tens of GB of memory. **W4** is the price-index worst case: N thresholds on one item inserted in sorted order, then the price falling through them.
 
-Each invocation creates a new directory under `results/runs/`:
+Each invocation writes a new directory under `results/runs/`:
 
 | Output | Meaning |
 | --- | --- |
-| `results.csv` | Replay timings and aggregate counters with counters enabled |
-| `timings.csv` | Replay timings with counters disabled |
-| `manifest.csv` | Workload, subscriptions, events, seed, replay-command count, input path, and checksum |
-| `metadata.txt` | Machine details, experiment settings, and source checksums |
-| Build/compiler logs and CMake caches | Reproduction and troubleshooting details |
+| `results.csv` | Replay timings and per-structure counters, counters enabled |
+| `timings.csv` | Replay timings with counters compiled out |
+| `m1.csv` | M1 average and maximum comparisons/visits per command type |
+| `m5.csv` | M5 bytes per stored element |
+| `manifest.csv` | Workload, subscriptions, events, seed, replay-command count, input path, checksum |
+| `metadata.txt` | Machine, compiler, settings and source checksums |
 | `status.txt` | `RUNNING`, `COMPLETE`, or failure status |
 
-In the kit CSV, **`n` counts replayed commands, not subscriptions**. `median_ns` is total replay time and `ns_per_op` divides that time by `n`. Newer benchmark rows also record `input_subscriptions` and `input_events` in `extra`. Use those fields or the manifest to label M2 plots with subscription count N. Comments, blank lines, and `STATS` are excluded from the replay.
+`PUBLISH=1` copies the finished CSVs to `results/`; without it, `results/results.csv` is never overwritten. In the kit CSV, **`n` counts replayed commands, not subscriptions**; `extra` records `input_subscriptions` and `input_events`, which the M2 plots use for N. Generated inputs stay under `bench/workloads/<run-id>/` (ignored by Git; regenerate them from the seed).
 
-Examples of smaller/custom runs:
-
-```sh
-SIZES="1000 10000" WORKLOADS="W1 W3" bash bench/run_all.sh
-COUNTER_MODES=OFF IMPL=main bash bench/run_all.sh --smoke
-KEEP_WORKLOADS=0 bash bench/run_all.sh --smoke
-bash bench/run_all.sh --help
-```
-
-The current `run_all.sh` accepts only `IMPL=both`, `main`, or `stl`. It does not yet automate the newer hybrid policies; run `bench --impl all` directly for the relevant inputs, or extend the automation. A run in `results/runs/<run-id>/` is separate from the committed `results/results.csv`; choose the intended CSV explicitly when plotting.
-
-By default, generated inputs remain under `bench/workloads/<run-id>/`. `KEEP_WORKLOADS=0` removes only the completed run's generated inputs while keeping its results and metadata.
+One-structure swaps for M3 (`stl_list`, `stl_topics`, `stl_price`) are run directly with `./build-bench-on/bench <input> --impl <policy>` and appended to the same CSV; see the M3 and M4 sections below.
 
 ## Generate M2 and M3 plots
 
 Install matplotlib in your Python environment, then run:
 
 ```sh
-python3 -m pip install matplotlib
-python3 results/plot.py --csv results/results.csv --out results/plots --m3-n 100000
+python3 -m venv ~/.venvs/csen79-plots          # macOS blocks pip installs into the system Python
+~/.venvs/csen79-plots/bin/python -m pip install matplotlib
+~/.venvs/csen79-plots/bin/python results/plot.py --csv results/results.csv --out results/plots --m3-n 100000
 ```
 
 The script writes:
@@ -249,7 +250,7 @@ The script writes:
 
 M3 needs `main` plus `stl_list` on W2, `stl_topics` on W1, and `stl_price` on W3. The script selects a size near `--m3-n`; check the size printed on each panel. If required hybrid rows are missing, it skips M3 and prints a message. M2 filters out older uninstrumented STL rows and requires paired five-run measurements.
 
-Current plotting limitation: the M3 chart divides total replay time by subscriptions while labeling it time per command. Use each row's `ns_per_op`, or divide `median_ns` by its actual `n`, and regenerate the chart before presenting those per-command values. The paired total-time ratio is unaffected by this denominator error. The table below uses the CSV's `ns_per_op` directly.
+M3 bars show time per replayed command (the CSV's `ns_per_op`).
 
 ## M4: adversarial workloads
 
@@ -284,7 +285,11 @@ done
 
 `python3 bench/gen_m4.py --help` lists size overrides. Record all overrides. Sorted inputs exercise AVL balancing, but this implementation currently compares AVL with std::map, not a plain BST.
 
-## M5: process-memory measurements
+## M5: memory
+
+**Bytes per stored element** (what the handout asks for) come from `./build/bench --m5`, which writes `results/m5.csv`. It uses `sizeof` of the real hand-built nodes (`node_bytes()` in each header) and of the standard library's node layouts, plus the extra heap block each element needs (for example the AVL node's one-element vector, or the hash map's bucket pointer).
+
+### Supplementary process-memory measurements
 
 `results/memory.csv` contains sampled Windows peak working sets for the M4 workloads. This includes loaded input, shared service state, and allocator/runtime overhead. It is not an isolated container-memory measurement or a bytes-per-element estimate.
 
@@ -364,6 +369,28 @@ Remaining evidence and submission work:
 - Finish each structure's DDR verdict and identify its owner, complete contribution statements, record team roles and dates, and prepare the final demo command file.
 - Rerun final tests and sanitizer checks after code changes, and validate on SCU ECC.
 
+## Demo
+
+```sh
+./build/app demo/demo.txt                 # price drop alerts exactly ana and fay (not ben), then TICK fires dev's and cruz's held alerts
+./build/app --impl=stl demo/demo.txt      # the swap: identical output with the STL structures
+./build/app demo/demo.txt | grep -v '^STATS' | diff - demo/demo.expected.txt
+```
+
+Live swap on a workload (shows STATS changing between implementations): `bash demo/live_swap.sh`.
+
+## Machine used for the submitted results
+
+Apple M4 (10-core), 24 GB RAM, macOS 15.7.4, Apple clang 17.0.0 (arm64), CMake 4.2.1, Release `-O2`, sanitizers off. Each run directory's `metadata.txt` records the exact details. The supplementary process-memory data in `results/memory.csv` came from a Windows machine with GCC (MSYS2).
+
+## Assumptions where the spec is silent
+
+- HISTORY records SUB options exactly as typed (`below 600` stays `600`).
+- `INBOX`/`HISTORY` `n` must be a positive integer, otherwise `ERROR bad command`.
+- `TICK 0` is valid and just prints the time.
+- Topics with empty segments (`a//b`, a leading or trailing `/`) are `ERROR bad command`.
+- Where the handout PDF and `docs/OUTPUT_FORMAT.md` disagree (clock starts at `D0 00:00`; a second SUB to the same topic is an error, not a replace; price subscriptions stay active and re-arm), we follow `OUTPUT_FORMAT.md` and the sample, as the cheatsheet directs.
+
 ## Repository layout
 
 | Path | Contents |
@@ -372,6 +399,7 @@ Remaining evidence and submission work:
 | `include/team6/` | Service, parser, custom structures, implementation policies, and STL wrappers |
 | `include/kit/` | Provided counters, timing, and CSV helpers |
 | `tests/` | Doctest tests and command-script checks |
+| `demo/` | Demo command file, its expected output, and the live-swap script |
 | `samples/` | Starter scripts and expected Project 2 output |
 | `tools/` | Seeded workload generators |
 | `bench/` | Replay benchmark, automation, M4 generator, and Windows memory sampler |
