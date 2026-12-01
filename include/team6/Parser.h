@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <cstddef> // std::size_t
+#include <cctype>
 
 namespace team6 {
 
@@ -143,6 +144,13 @@ namespace team6 {
     inline bool valid_topic(const std::string& topic) {
         if (topic == "" || topic.front() == '/' || topic.back() == '/' || topic.find("//") != std::string::npos)
             return false;
+
+        // A topic is a single command word; whitespace belongs between
+        // command arguments, not inside a topic path.
+        for (unsigned char ch : topic) {
+            if (std::isspace(ch))
+                return false;
+        }
 
         return true;
     }

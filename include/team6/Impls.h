@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstdint> // std::uint64_t
+#include "team6/AvlTree.h"
+#include "team6/DList.h"
 #include "team6/StlList.h"
 #include "team6/StlMap.h"
 #include "team6/StlTrie.h"
-// TODO Add our own data structures
+#include "team6/TopicTrie.h"
 
 namespace team6 {
     using SubId = std::uint64_t; // Subscription id in creation order starting from 0
@@ -29,9 +31,9 @@ namespace team6 {
     };
 
     struct MainImpl {
-        using SubList = StlList<SubId>;
-        using Topics = StlTrie<SubList>; // Payload is list of subscribers
-        using PriceIndex = StlMap<PriceKey, SubId>;
+        using SubList = DList<SubId>;
+        using Topics = TopicTrie<SubId>;
+        using PriceIndex = AvlTree<PriceKey, SubId>;
     };
 
 } // namespace team6

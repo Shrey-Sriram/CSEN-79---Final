@@ -50,6 +50,8 @@ namespace team6 {
         std::size_t size() const { return items_.size(); }
         bool empty() const { return size() == 0; }
 
+        void clear() { items_.clear(); }
+
         bool check_invariants() const { return true; } // std::map checks itself
 
         static const kit::Counters& stats() { return stats_; }
