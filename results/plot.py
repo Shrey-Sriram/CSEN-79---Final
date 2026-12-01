@@ -248,8 +248,11 @@ def make_m3(rows: list[dict[str, Any]], output_dir: Path, plt: Any,
         base_time = main["_median_ns"]
         alt_time = alt["_median_ns"]
         ratio = alt_time / base_time if base_time > 0 else float("nan")
-        base_per_command = base_time / n
-        alt_per_command = alt_time / n
+        # CSV `n` is the total command count (subscriptions + events), while
+        # `chosen_n` is the subscription count used to select the M3 scale.
+        # Divide by total commands to match the axis label and M2 metric.
+        base_per_command = number(main, "ns_per_op")
+        alt_per_command = number(alt, "ns_per_op")
         bars = ax.bar(["All custom", "One STL swap"],
                       [base_per_command, alt_per_command],
                       color=["#376996", "#82c0a8"], width=0.62)
