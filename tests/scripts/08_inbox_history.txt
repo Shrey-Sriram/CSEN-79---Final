@@ -1,0 +1,20 @@
+# INBOX keeps the last K (10); HISTORY keeps everything
+SUB u t
+PUB t m1
+PUB t m2
+PUB t m3
+PUB t m4
+PUB t m5
+PUB t m6
+PUB t m7
+PUB t m8
+PUB t m9
+PUB t m10
+PUB t m11
+PUB t m12
+INBOX u
+INBOX u 2
+INBOX u 0
+INBOX nobody
+HISTORY u 3
+HISTORY nobody

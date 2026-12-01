@@ -1,0 +1,6 @@
+OK SUB a items/y
+OK SUB b items/y
+OK SUB c items/y
+ALERT D0 00:00 b items/y price 0.50 below 3.50
+ALERT D0 00:00 c items/y price 0.50 below 2.05
+ALERT D0 00:00 a items/y price 0.50 below 1.00

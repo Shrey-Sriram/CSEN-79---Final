@@ -1,0 +1,7 @@
+# every H fires every H hours; empty firings print nothing but still reschedule
+SUB dave news/tech every 6
+PUB news/tech a
+TICK 1440
+PUB news/tech b
+PUB news/tech c
+TICK 360

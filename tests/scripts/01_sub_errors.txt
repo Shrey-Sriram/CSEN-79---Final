@@ -1,0 +1,12 @@
+# SUB/UNSUB results and error lines
+SUB alice news
+SUB alice news
+SUB alice news below 5
+UNSUB bob news
+UNSUB alice news
+UNSUB alice news
+FOO bar
+SUB alice
+SUB carol a//b
+SUB carol x below 10 at 08:00
+TICK -5

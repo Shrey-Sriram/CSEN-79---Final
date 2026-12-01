@@ -1,0 +1,9 @@
+# A below alert fires when new < t <= previous, and re-arms after the price climbs back
+SUB erin items/x below 600
+SUB gina items/x below 600
+SUB frank items/x below 550
+PRICE items/x 700
+PRICE items/x 579
+PRICE items/x 549
+PRICE items/x 650
+PRICE items/x 590
