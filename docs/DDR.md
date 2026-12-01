@@ -86,7 +86,7 @@ insert() - Add one price key and subscription id, O(log n)
 erase() - Remove one unique price key, O(log n)
 for_each_in_range() - Visit every key in [low, high] in sorted order, O(log n + k)
 
-### RingBuffer (extra structure)
+### RingBuffer
 
 Each user's last K alert lines in a fixed array that overwrites the oldest when full. It grew out of the team's original `Inbox.h`, made generic and given a deep copy (rule of three), because users live in an `unordered_map` that copies them.
 
@@ -101,6 +101,8 @@ size() - Number of lines kept
 
 ## 4. Prediction:
 Note: All ratios are our time ÷ STL time at N = 100,000; above 1 means our structure is slower.
+
+Our first predictions were committed in `09e2c92`, before any benchmark existed. The design changed afterwards (the DList moved from the inbox to the topic lists, and the AvlTree to price thresholds only), so the predictions below were revised for the final design in `7150bf2`, after a few early W1 test runs existed but before the measurements reported in part 5.
 
 ### DList vs. std::list
 
@@ -152,60 +154,77 @@ Let n be the thresholds on one item and k the thresholds crossed.
 
 ## 5. Measurement
 
+All numbers come from `bash bench/run_all.sh` (seed 42) plus the one-structure swaps and M4 inputs described in the README, on an Apple M4 (24 GB, macOS 15.7.4, Apple clang 17, Release `-O2`). Every command is parsed **before** the clock starts; each timing is the median of 5 runs. Timings use the counters-OFF build (`results/timings.csv`); operation counts use the counters-ON build (`results/results.csv`, `results/m1.csv`). Ratios below use the same direction as our predictions: **our time ÷ STL time** (above 1 means ours is slower).
+
 ### M1 — Operation Counts
-The following representative 100k-scale runs show the per-structure counters for the all-custom policy and the matching one-structure STL replacement. Counts are for one replay (the average across five deterministic runs). `n` is the CSV command count, including both subscriptions and events.
+Average and maximum work per command, per command type, from one replay of each 100,000-subscription workload (`results/m1.csv`; `total` row = all three structures). Comparisons are key/segment comparisons; visits are nodes or elements touched.
 
-| Pair and run | Implementation | Comparisons | Visits | Allocations | Moves | Extra |
-|---|---|---:|---:|---:|---:|---|
-| DList / `std::list`, W2 `n=110,000` | DList (`main`) | 0 | 23,088,267 | 85,864 | 86,125 | — |
-|  | `std::list` (`stl_list`) | 0 | 23,088,267 | 85,864 | 0 | — |
-| TopicTrie / `unordered_map`, W1 `n=100,000` | TopicTrie (`main`) | 3,396,387 | 3,416,803 | 1,048 | 0 | — |
-|  | `unordered_map` (`stl_topics`) | 171,446 | 20,579 | 523 | 0 | 172,655 hash calls |
-| AvlTree / `std::map`, W3 `n=110,000` | AvlTree (`main`) | 5,981,865 | 3,921,148 | 88,463 | 61,968 | — |
-|  | `std::map` (`stl_price`) | 1,680,067 | 3,784,714 | 88,463 | 0 | — |
+| Workload, command | Hand-built avg comparisons (max) | STL avg comparisons (max) | Hand-built avg visits (max) | STL avg visits (max) |
+|---|---:|---:|---:|---:|
+| W1 SUB | 36.8 (62) | 3.5 (31) | 35.2 (62) | 0 (0) |
+| W1 UNSUB | 36.4 (62) | 3.2 (14) | 34.6 (62) | 0 (0) |
+| W1 PUB | 32.3 (62) | 2.9 (3) | 667 (10,090) | 635 (10,028) |
+| W1 PRICE | 16.5 (556) | 8.8 (16) | 16.0 (555) | 8.0 (543) |
+| W2 PUB | 35.5 (62) | 3.0 (3) | 3,360 (19,238) | 3,325 (19,176) |
+| W3 SUB | 24.9 (62) | 20.8 (37) | 4.4 (62) | 0 (0) |
+| W3 PRICE | 459 (66,092) | 16.0 (20) | 459 (66,091) | 443 (66,074) |
 
-`comparisons` counts key or topic equality checks. A list can correctly report zero comparisons because publishing walks it and unsubscription erases by a saved handle. The TopicTrie and hash-map visit counts represent different internal work: the trie counts sibling-node checks, while the map counts prefix lookups. Likewise, `moves` is implementation-specific: the custom structures count relinks/rotations, while STL internals do not expose equivalent move counts. Treat these as work indicators alongside the timing results, not as directly interchangeable units or memory measurements.
+- **TopicTrie:** about 32–37 comparisons per SUB/UNSUB/PUB from scanning sibling chains (up to 50 leaves under each `news/<category>`), against about 3 hash-key comparisons for the hash map.
+- **DList:** PUB visits are almost identical for both lists (667 vs 635 on W1, 3,360 vs 3,325 on W2): both walk every subscriber of each matching topic. UNSUB visits are 0 for `std::list` and small for DList because both erase through the saved handle.
+- **AvlTree:** W3 PRICE averages 459 comparisons (max 66,092 on the first large drop) against 16 for `std::map`. Our range walk counts a comparison for every key it checks against the upper bound, while the `std::map` wrapper only counts the `lower_bound` search; visits (keys reached) are nearly equal (459 vs 443).
+- TICK, INBOX and HISTORY touch none of the three structures (0 comparisons, 0 visits).
 
 ### M2 — Scaling
-N is the number of subscriptions. Each generated workload uses N/10 event commands. The CSV `n` column is total replayed commands, while `extra` records `input_subscriptions` and `input_events`; the M2 x-axis uses the subscription count N. Compare whole-service time per command and operation counts for `main` (all custom structures) and `stl` (all STL alternatives) at N = 1,000, 10,000, 100,000, and 1,000,000. Both plot axes are logarithmic.
+Time per replayed command (counters OFF), N = subscriptions, events = max(1,000, N/10) capped at 10,000. Plots: `results/plots/M2_W1.png`, `M2_W2.png`, `M2_W3.png` (log-log, time and operation counts).
 
-Measurements currently cover N = 1,000, 10,000, and 100,000. The 1,000,000-subscription run remains pending because a previous local attempt exceeded available memory.
+| Workload | N = 1,000 | N = 10,000 | N = 100,000 | N = 1,000,000 |
+|---|---:|---:|---:|---:|
+| W1 hand-built / STL (ns) | 1,172 / 1,076 | 1,974 / 1,965 | 18,293 / 18,543 | 33,817 / 31,994 |
+| W1 ours ÷ STL | 1.09 | 1.01 | 0.99 | 1.06 |
+| W2 hand-built / STL (ns) | 3,566 / 3,424 | 5,999 / 6,047 | 81,658 / 81,746 | not run |
+| W2 ours ÷ STL | 1.04 | 0.99 | 1.00 | — |
+| W3 hand-built / STL (ns) | 1,490 / 1,347 | 2,317 / 2,274 | 22,813 / 24,436 | 32,664 / 33,578 |
+| W3 ours ÷ STL | 1.11 | 1.02 | 0.93 | 0.97 |
 
-Plots: `results/plots/M2_W1.png`, `results/plots/M2_W2.png`, and `results/plots/M2_W3.png`.
+Time per command grows with N because each PUB reaches more subscribers (fan-out grows with N), not because of the index structures. W2 was not run at 1,000,000: half of all users follow one topic, so its alerts need tens of GB of memory. The 1,000,000 runs use 10,000 events.
 
 ### M3 — Alternative Comparison
-At 100,000 subscriptions and 10,000 events, each hybrid run replaced one custom structure with its STL alternative while keeping the other two custom. The measurements below are whole-service median time per command over five runs; they show the impact of each replacement, not isolated container time. The ratio is hybrid time divided by the all-custom baseline.
+At N = 100,000 (110,000 commands), each run replaced **one** hand-built structure with its STL alternative while the other two stayed hand-built (counters OFF, median of 5). Whole-service time, so the ratio shows the effect of that one swap on the full app. Plot: `results/plots/M3_alternative_comparison.png`.
 
-- **DList vs. std::list (W2):** all-custom was 340,710 ns/command; replacing only DList with `std::list` was 266,188 ns/command. Ratio = **0.781×**, or about 21.9% lower time for the STL replacement on this workload.
-- **TopicTrie vs. `std::unordered_map` (W1):** all-custom was 50,809.1 ns/command; replacing only TopicTrie was 48,581.5 ns/command. Ratio = **0.956×**, or about 4.4% lower time for the STL replacement.
-- **AvlTree vs. `std::map` (W3):** all-custom was 59,028 ns/command; replacing only AvlTree was 59,374.8 ns/command. Ratio = **1.006×**, or about 0.6% higher time for the STL replacement.
+| Swap | W1 ours ÷ STL | W2 ours ÷ STL | W3 ours ÷ STL |
+|---|---:|---:|---:|
+| DList vs `std::list` | 1.00 | 1.03 | 0.86 |
+| TopicTrie vs `unordered_map` of full paths | 1.04 | 0.93 | 0.96 |
+| AvlTree vs `std::map` | 1.01 | 0.99 | 0.93 |
 
-Plot: `results/plots/M3_alternative_comparison.png`.
+Most differences are within about ±7%, which is close to run-to-run noise for these multi-second replays; the swapped structure is a small part of the total work, which is dominated by delivering alerts (building strings, inbox and history). W3 hardly uses the subscriber lists, so its 0.86 for DList is likely noise rather than a list effect. The M3 plot shows the counters-ON runs on each structure's main workload and labels the ratio the other way (STL ÷ ours).
 
 ### M4 — Worst Case
-Generated deterministic stress inputs with `python bench/gen_m4.py --out-dir build-gcc`. The benchmark ran each input five times and replaced only the target structure with its STL alternative. Timings below are whole-service median nanoseconds per command; ratios are hybrid STL time divided by all-custom time.
+Inputs from `python3 bench/gen_m4.py` (default sizes), each run with the hand-built structure and with only that structure swapped to STL (counters OFF, median of 5).
 
-| Pair | Adversarial workload | `main` ns/command | One-swap STL ns/command | STL / custom |
+| Pair | Adversarial workload | Hand-built ns/command | STL ns/command | Ours ÷ STL |
 |---|---|---:|---:|---:|
-| DList / `std::list` | 100,000 users on one topic; publish to it 10 times | 12,732.4 | 13,433.2 | 1.055x |
-| TopicTrie / `std::unordered_map` | 10,000 siblings; 1,000 publishes to the first-created child | 22,299.9 | 1,397.08 | 0.0626x |
-| AvlTree / `std::map` | 100,000 thresholds inserted in sorted key order, then a large price-range query | 2,200.04 | 2,196.96 | 0.9986x |
+| DList / `std::list` | 100,000 users on one topic, then 10 publishes | 5,794 | 5,608 | 1.03 |
+| TopicTrie / `unordered_map` | 10,000 siblings, 1,000 publishes to the first-created child | 32,913 | 386 | **85.3** |
+| AvlTree / `std::map` | 100,000 thresholds inserted in sorted key order, then a large price drop | 574 | 575 | 1.00 |
 
-The hot-topic workload makes each publish visit all 100,000 list entries; both lists recorded 1,000,000 visits. The trie workload is especially costly for the first-created child because newer children are linked ahead of it: TopicTrie recorded 60,005,999 comparisons, while the hash-map wrapper recorded 1,000 key comparisons and 22,000 hash calls. The price workload inserted monotonic keys; AVL rebalancing recorded 99,983 moves, and the `std::map` wrapper recorded none because STL internals do not expose equivalent moves. The AVL and map timings were nearly equal for this workload.
+- **TopicTrie is the structure this hurts:** new children are linked at the front of the sibling chain, so the first-created child sits at the end of a 10,000-node chain. The trie recorded 60,005,999 comparisons against 1,000 for the hash map.
+- **AvlTree holds up:** sorted inserts would turn a plain BST into a chain, but AVL rotations (99,983 recorded moves) keep it balanced, so it matches `std::map`.
+- **DList:** both lists visit all 100,000 subscribers on each publish (1,200,028 visits each); the time is the same.
 
 ### M5 — Memory Usage
-Measured peak process working set for the M4 inputs. Each run uses the same commands and switches only the listed structure between the custom implementation and its STL alternative. Windows working set was sampled every 5 ms during one run. This is whole-process memory, including the preloaded benchmark input and shared service state; it is an approximate comparison, not an isolated measurement of container allocations.
+Bytes per stored element from `./build/bench --m5` (`results/m5.csv`): `sizeof` of our real nodes and of the standard library's node layout on this compiler, plus each element's extra heap block.
 
-| Pair and workload | Implementation | Peak working set (MiB) | STL change vs. custom |
-|---|---|---:|---:|
-| DList / `std::list`, 100,000 subscribers, 10 publishes | DList (`main`) | 266.91 | — |
-|  | `std::list` (`stl_list`) | 265.96 | 0.36% lower |
-| TopicTrie / `std::unordered_map`, 10,000 sibling topics, 1,000 publishes | TopicTrie (`main`) | 19.98 | — |
-|  | `std::unordered_map` (`stl_topics`) | 19.57 | 2.03% lower |
-| AvlTree / `std::map`, 100,000 thresholds and a price drop | AvlTree (`main`) | 142.05 | — |
-|  | `std::map` (`stl_price`) | 138.69 | 2.36% lower |
+| Structure | Element | Hand-built bytes | STL bytes | At 100,000 elements |
+|---|---|---:|---:|---|
+| DList vs `std::list` | subscriber id | 24 | 24 | 2.4 MB vs 2.4 MB |
+| TopicTrie vs `unordered_map` | topic | 152 (72 node + 80 for the DList object) | 72 (64 node + 8 bucket) | 15.2 MB vs 7.2 MB |
+| AvlTree vs `std::map` | threshold | 80 (64 node + 16 for the one-id vector) | 56 | 8.0 MB vs 5.6 MB |
 
-All three STL swaps used slightly less peak process memory in these runs, but the differences are small. The list case is dominated by the large input and replay state, so its whole-process measurement cannot establish which list container uses less memory by itself. Raw measurements are in `results/memory.csv`; rerun with `powershell -ExecutionPolicy Bypass -File bench/measure_memory.ps1`.
+- A DList node and a `std::list` node are the same size (id + 2 pointers). Each DList *object* is 80 bytes because it carries its own counters, while `std::list` is 24 bytes and the STL wrapper's counters are shared; that is most of the trie's per-topic difference.
+- The AvlTree stores each key's ids in a vector, so every threshold pays for a second heap block even though it only ever holds one id.
+
+Supplementary: `results/memory.csv` has whole-process peak memory for the M4 inputs, measured earlier on a Windows machine (GCC/MSYS2) with `bench/measure_memory.ps1`. All three STL swaps used 0.4–2.4% less peak memory.
 
 ## 6. Verdict
 

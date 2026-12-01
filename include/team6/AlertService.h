@@ -38,9 +38,11 @@ namespace team6 {
                 PriceIndex::reset_stats();
         }
 
-        void execute(const std::string& line) {
-            Command cmd = parse(line);
+        // Parses one line and runs it
+        void execute(const std::string& line) { execute(parse(line)); }
 
+        // Runs one already-parsed command (the benchmark parses before starting the clock)
+        void execute(const Command& cmd) {
             switch (cmd.type) {
                 case team6::Cmd::Skip:
                     break; // Do nothing
@@ -88,7 +90,16 @@ namespace team6 {
             kit::Counters list_stats;
             kit::Counters topic_stats;
             kit::Counters price_stats;
+            collect_counters(list_stats, topic_stats, price_stats);
 
+            print_counter_stats("sub_list", list_stats);
+            print_counter_stats("topics", topic_stats);
+            print_counter_stats("price_index", price_stats);
+        }
+
+        // Current totals of each structure's counters (used by STATS and the M1 benchmark)
+        void collect_counters(kit::Counters& list_stats, kit::Counters& topic_stats,
+                              kit::Counters& price_stats) {
             using SubList = typename Impl::SubList;
             using Topics = typename Impl::Topics;
             using PriceIndex = typename Impl::PriceIndex;
@@ -109,10 +120,6 @@ namespace team6 {
             else
                 for (const auto& entry : items_)
                     price_stats += entry.second.index.stats();
-
-            print_counter_stats("sub_list", list_stats);
-            print_counter_stats("topics", topic_stats);
-            print_counter_stats("price_index", price_stats);
         }
 
         // Current time in minutes since D0 00:00

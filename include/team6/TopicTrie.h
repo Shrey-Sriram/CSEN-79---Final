@@ -537,6 +537,12 @@ public:
         return size_ == 0;
     }
 
+    // Bytes in one trie node, for the M5 memory estimate (heap data such as the
+    // segment string and the payload vector's storage are counted separately)
+    static constexpr std::size_t node_bytes() {
+        return sizeof(Node);
+    }
+
     std::size_t size() const {
         return size_;
     }

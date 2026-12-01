@@ -1,0 +1,17 @@
+OK SUB ana items/laptops/macbook
+OK SUB ben items/laptops/macbook
+OK SUB fay items/laptops/macbook
+OK SUB cruz weather/sf
+OK SUB dev sports/nba
+OK SUB eli sports
+OK SUB eli sports/nba/warriors
+ALERT D0 00:00 ana items/laptops/macbook price 1150.00 below 1200.00
+ALERT D0 00:00 fay items/laptops/macbook price 1150.00 below 1200.00
+ALERT D0 00:00 eli sports/nba/warriors Warriors win in overtime
+ALERT D0 02:00 dev sports/nba/warriors Warriors win in overtime
+ALERT D0 07:30 cruz weather/sf Fog until noon
+TIME D0 08:00
+ALERT D0 02:00 dev sports/nba/warriors Warriors win in overtime
+END
+D0 00:00 SUB items/laptops/macbook below 1100
+END

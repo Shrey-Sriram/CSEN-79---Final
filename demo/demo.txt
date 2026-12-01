@@ -1,0 +1,32 @@
+# CSEN 79 Project 2 demo: Subscription Alert Service (team6)
+# Run:  ./build/app demo/demo.txt
+# Swap: ./build/app --impl=stl demo/demo.txt   (same output, STL structures)
+
+# 1. Price alerts on one laptop: two thresholds at 1200, one at 1100
+SUB ana items/laptops/macbook below 1200
+SUB ben items/laptops/macbook below 1100
+SUB fay items/laptops/macbook below 1200
+
+# 2. Scheduled delivery: cruz daily at 07:30, dev every 2 hours
+SUB cruz weather/sf at 07:30
+SUB dev sports/nba every 2
+
+# 3. Most specific subscription decides: eli follows sports and sports/nba/warriors
+SUB eli sports
+SUB eli sports/nba/warriors
+
+# 4. First price 1299: nobody alerted (no threshold above 1299)
+PRICE items/laptops/macbook 1299
+# Drop to 1150: crosses 1200 (ana, fay), not 1100, so ben stays quiet
+PRICE items/laptops/macbook 1150
+
+# 5. Publish: eli gets one alert now; dev and cruz hold theirs until TICK
+PUB sports/nba/warriors Warriors win in overtime
+PUB weather/sf Fog until noon
+
+# 6. Advance 8 hours: dev's held alert fires at 02:00, cruz's at 07:30
+TICK 480
+
+# 7. Results
+INBOX dev
+HISTORY ben

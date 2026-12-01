@@ -1,5 +1,0 @@
-Patrick:
-
-Dante:
-
-Shrey:

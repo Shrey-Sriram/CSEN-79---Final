@@ -1,0 +1,15 @@
+Usage: bench <input-file> [options]
+Options:
+  --workload W1|W2|W3|custom  Workload label for the CSV (default: custom)
+  --impl both|all|main|stl|stl_list|stl_topics|stl_price
+                               both=whole-app endpoints; all=also each one-structure STL swap
+  --runs N                    Timed runs (default: 5)
+  --inbox K                   Inbox capacity (default: 10)
+  --team NAME                 Team label for the CSV (default: team6)
+  --output PATH               CSV output (default: results/results.csv;
+                              results/m1.csv with --m1, results/m5.csv with --m5)
+  --m1                        M1: average and max comparisons/visits per command
+                              type (one untimed replay; needs counters ON)
+  --m5                        M5: bytes per stored element (no input file needed)
+  --help                      Show this help
+Timed replays parse every command before the clock starts.

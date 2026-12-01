@@ -1,0 +1,7 @@
+structure,impl,element,node_bytes,extra_bytes,bytes_per_element,bytes_at_100k,notes
+sub_list,main,subscriber id,24,0,24,2400000,"DList node: id + prev + next. Each topic's list object adds 80 bytes (head/tail/size + its own counters)"
+sub_list,stl,subscriber id,24,0,24,2400000,"std::list node: prev + next + id. Each topic's list object adds 24 bytes (counters are static, shared)"
+topics,main,topic node,72,80,152,15200000,"Trie node: segment string + parent/child/sibling links + payload vector; extra = the vector's heap block holding one DList. Segments up to 15 chars stay inline"
+topics,stl,topic entry,64,8,72,7200000,"Hash node: next + cached hash + full-path key + StlList; extra = one bucket pointer (load factor about 1). Full paths longer than the inline string limit add a heap block"
+price_index,main,threshold,64,16,80,8000000,"AVL node: PriceKey + values vector + left/right + height; extra = the vector's heap block holding one id"
+price_index,stl,threshold,56,0,56,5600000,"std::map (red-black) node: left/right/parent + color + PriceKey + id"
