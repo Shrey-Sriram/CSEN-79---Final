@@ -31,7 +31,8 @@ void print_usage(std::ostream& out) {
     out << "Usage: bench <input-file> [options]\n"
            "Options:\n"
            "  --workload W1|W2|W3|custom  Workload label for the CSV (default: custom)\n"
-           "  --impl both|main|stl        Implementations to measure (default: both)\n"
+           "  --impl both|all|main|stl|stl_list|stl_topics|stl_price\n"
+           "                               both=whole-app endpoints; all=also each one-structure STL swap\n"
            "  --runs N                    Timed runs (default: 5)\n"
            "  --inbox K                   Inbox capacity (default: 10)\n"
            "  --team NAME                 Team label for the CSV (default: team6)\n"
@@ -97,9 +98,14 @@ Options parse_options(int argc, char* argv[]) {
     if (!options.help && options.input_path.empty())
         throw std::invalid_argument("an input workload file is required");
     if (options.implementation != "both" &&
+        options.implementation != "all" &&
         options.implementation != "main" &&
-        options.implementation != "stl")
-        throw std::invalid_argument("--impl must be both, main, or stl");
+        options.implementation != "stl" &&
+        options.implementation != "stl_list" &&
+        options.implementation != "stl_topics" &&
+        options.implementation != "stl_price")
+        throw std::invalid_argument(
+            "--impl must be both, all, main, stl, stl_list, stl_topics, or stl_price");
     return options;
 }
 
@@ -171,6 +177,8 @@ template <class Impl>
 kit::BenchRow benchmark_impl(const Options& options,
                              const std::vector<std::string>& commands,
                              std::uint64_t command_count,
+                             std::uint64_t subscription_count,
+                             std::uint64_t event_count,
                              const std::string& implementation) {
     std::unique_ptr<team6::AlertService<Impl>> service;
     std::ostringstream output;
@@ -192,6 +200,9 @@ kit::BenchRow benchmark_impl(const Options& options,
     };
 
     const double median = kit::median_ns(options.runs, setup, body, after);
+    kit::Counters counters = average_counters(counters_total, options.runs);
+    counters.extra["input_subscriptions"] = subscription_count;
+    counters.extra["input_events"] = event_count;
     return kit::BenchRow{
         options.team,
         "alerts",
@@ -201,7 +212,7 @@ kit::BenchRow benchmark_impl(const Options& options,
         "replay",
         options.runs,
         median,
-        average_counters(counters_total, options.runs)
+        counters
     };
 }
 
@@ -223,6 +234,11 @@ int main(int argc, char* argv[]) {
             if (is_replay_command(line))
                 commands.push_back(line);
         }
+        std::uint64_t subscription_count = 0;
+        for (const std::string& line : commands)
+            if (team6::parse(line).type == team6::Cmd::Sub)
+                ++subscription_count;
+        const std::uint64_t event_count = commands.size() - subscription_count;
 
         kit::CsvWriter csv(options.output_path);
         auto record = [&](const kit::BenchRow& row) {
@@ -234,14 +250,36 @@ int main(int argc, char* argv[]) {
                       << " ns/command)\n";
         };
 
-        if (options.implementation == "both" || options.implementation == "main") {
+        if (options.implementation == "both" || options.implementation == "all" ||
+            options.implementation == "main") {
             const auto row = benchmark_impl<team6::MainImpl>(
-                options, commands, commands.size(), "main");
+                options, commands, commands.size(), subscription_count,
+                event_count, "main");
             record(row);
         }
-        if (options.implementation == "both" || options.implementation == "stl") {
+        if (options.implementation == "both" || options.implementation == "all" ||
+            options.implementation == "stl") {
             const auto row = benchmark_impl<team6::StlImpl>(
-                options, commands, commands.size(), "stl");
+                options, commands, commands.size(), subscription_count,
+                event_count, "stl");
+            record(row);
+        }
+        if (options.implementation == "all" || options.implementation == "stl_list") {
+            const auto row = benchmark_impl<team6::StlListImpl>(
+                options, commands, commands.size(), subscription_count,
+                event_count, "stl_list");
+            record(row);
+        }
+        if (options.implementation == "all" || options.implementation == "stl_topics") {
+            const auto row = benchmark_impl<team6::StlTopicsImpl>(
+                options, commands, commands.size(), subscription_count,
+                event_count, "stl_topics");
+            record(row);
+        }
+        if (options.implementation == "all" || options.implementation == "stl_price") {
+            const auto row = benchmark_impl<team6::StlPriceImpl>(
+                options, commands, commands.size(), subscription_count,
+                event_count, "stl_price");
             record(row);
         }
         return 0;

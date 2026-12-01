@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <cassert>
+#include <functional>
 #include "kit/counters.h"
 
 namespace team6 {
@@ -55,6 +56,13 @@ namespace team6 {
             }
         }
 
+        // Visit each stored payload without changing operation counters.
+        template <class Visitor>
+        void for_each_payload(Visitor visitor) const {
+            for (const auto& entry : nodes_)
+                visitor(entry.second);
+        }
+
         // Returns how many topics are stored
         std::size_t node_count() const { return nodes_.size(); }
 
@@ -67,7 +75,21 @@ namespace team6 {
         static void reset_stats() { stats_ = kit::Counters{}; }
         
     private:
-        std::unordered_map<std::string, V> nodes_;
+        struct CountingHash {
+            std::size_t operator()(const std::string& key) const {
+                KIT_COUNT_EXTRA(stats_, "hash_calls");
+                return std::hash<std::string>{}(key);
+            }
+        };
+
+        struct CountingEqual {
+            bool operator()(const std::string& left, const std::string& right) const {
+                KIT_COUNT(stats_, comparisons);
+                return left == right;
+            }
+        };
+
+        std::unordered_map<std::string, V, CountingHash, CountingEqual> nodes_;
         // Shared set of counters for every StlTrie<V> of the same V
         inline static kit::Counters stats_;
     };

@@ -27,14 +27,15 @@ namespace team6 {
             // STL wrappers keep counters per template specialization, so reset
             // them for each fresh service run. Hand-built structures own their
             // counters per instance and start at zero naturally.
-            if constexpr (std::is_same_v<Impl, StlImpl>) {
-                using SubList = typename Impl::SubList;
-                using Topics = typename Impl::Topics;
-                using PriceIndex = typename Impl::PriceIndex;
+            using SubList = typename Impl::SubList;
+            using Topics = typename Impl::Topics;
+            using PriceIndex = typename Impl::PriceIndex;
+            if constexpr (std::is_same_v<SubList, StlList<SubId>>)
                 SubList::reset_stats();
+            if constexpr (std::is_same_v<Topics, StlTrie<SubList>>)
                 Topics::reset_stats();
+            if constexpr (std::is_same_v<PriceIndex, StlMap<PriceKey, SubId>>)
                 PriceIndex::reset_stats();
-            }
         }
 
         void execute(const std::string& line) {
@@ -91,18 +92,23 @@ namespace team6 {
             using SubList = typename Impl::SubList;
             using Topics = typename Impl::Topics;
             using PriceIndex = typename Impl::PriceIndex;
-            if constexpr (std::is_same_v<Impl, StlImpl>) {
+            if constexpr (std::is_same_v<SubList, StlList<SubId>>)
                 list_stats = SubList::stats();
-                topic_stats = Topics::stats();
-                price_stats = PriceIndex::stats();
-            } else {
-                topic_stats = trie_.stats();
+            else
                 trie_.for_each_payload([&](const SubList& list) {
                     list_stats += list.stats();
                 });
+
+            if constexpr (std::is_same_v<Topics, StlTrie<SubList>>)
+                topic_stats = Topics::stats();
+            else
+                topic_stats = trie_.stats();
+
+            if constexpr (std::is_same_v<PriceIndex, StlMap<PriceKey, SubId>>)
+                price_stats = PriceIndex::stats();
+            else
                 for (const auto& entry : items_)
                     price_stats += entry.second.index.stats();
-            }
 
             print_counter_stats("sub_list", list_stats);
             print_counter_stats("topics", topic_stats);

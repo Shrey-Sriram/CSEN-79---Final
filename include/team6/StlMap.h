@@ -58,7 +58,14 @@ namespace team6 {
         static void reset_stats() { stats_ = kit::Counters{}; }
 
     private:
-        std::map<K, V> items_;
+        struct CountingCompare {
+            bool operator()(const K& left, const K& right) const {
+                KIT_COUNT(stats_, comparisons);
+                return left < right;
+            }
+        };
+
+        std::map<K, V, CountingCompare> items_;
         // Shared set of counters for every StlMap<K, V> of the same K and V
         inline static kit::Counters stats_;
     };

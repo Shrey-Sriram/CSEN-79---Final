@@ -36,4 +36,24 @@ namespace team6 {
         using PriceIndex = AvlTree<PriceKey, SubId>;
     };
 
+    // Hybrid policies switch exactly one structure to its STL alternative.
+    // These let M3 measure each substitution while holding the other two fixed.
+    struct StlListImpl {
+        using SubList = StlList<SubId>;
+        using Topics = TopicTrie<SubList>;
+        using PriceIndex = AvlTree<PriceKey, SubId>;
+    };
+
+    struct StlTopicsImpl {
+        using SubList = DList<SubId>;
+        using Topics = StlTrie<SubList>;
+        using PriceIndex = AvlTree<PriceKey, SubId>;
+    };
+
+    struct StlPriceImpl {
+        using SubList = DList<SubId>;
+        using Topics = TopicTrie<SubList>;
+        using PriceIndex = StlMap<PriceKey, SubId>;
+    };
+
 } // namespace team6

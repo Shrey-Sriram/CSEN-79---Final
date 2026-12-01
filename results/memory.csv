@@ -1,0 +1,7 @@
+﻿"team","project","workload","impl","subscriptions","events","runs","peak_working_set_bytes","peak_working_set_mib","metric","build_flags"
+"team6","alerts","M4_LIST","main","100000","10","1","279879680","266.91","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
+"team6","alerts","M4_LIST","stl_list","100000","10","1","278884352","265.96","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
+"team6","alerts","M4_TOPIC","main","10000","1000","1","20946944","19.98","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
+"team6","alerts","M4_TOPIC","stl_topics","10000","1000","1","20520960","19.57","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
+"team6","alerts","M4_PRICE","main","100000","2","1","148951040","142.05","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
+"team6","alerts","M4_PRICE","stl_price","100000","2","1","145428480","138.69","Sampled Windows peak working set (5 ms interval)","Release -O2 sanitize=OFF counters=ON"
