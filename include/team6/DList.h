@@ -324,6 +324,11 @@ public:
         return size_ == 0;
     }
 
+    // Bytes in one list node, for the M5 memory estimate
+    static constexpr std::size_t node_bytes() {
+        return sizeof(Node);
+    }
+
     // Return the number of elements
     std::size_t size() const {
         return size_;

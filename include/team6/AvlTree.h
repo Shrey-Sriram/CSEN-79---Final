@@ -648,6 +648,12 @@ public:
         return size_ == 0;
     }
 
+    // Bytes in one tree node, for the M5 memory estimate (the values vector's
+    // heap storage is counted separately)
+    static constexpr std::size_t node_bytes() {
+        return sizeof(Node);
+    }
+
     // Number of key-value pairs, including duplicate keys.
     std::size_t size() const {
         return size_;

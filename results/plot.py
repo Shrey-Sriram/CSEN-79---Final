@@ -248,8 +248,9 @@ def make_m3(rows: list[dict[str, Any]], output_dir: Path, plt: Any,
         base_time = main["_median_ns"]
         alt_time = alt["_median_ns"]
         ratio = alt_time / base_time if base_time > 0 else float("nan")
-        base_per_command = base_time / n
-        alt_per_command = alt_time / n
+        # Divide by the replayed command count (CSV n), not the subscription count
+        base_per_command = main["_ns_per_op"] or base_time / max(number(main, "n"), 1.0)
+        alt_per_command = alt["_ns_per_op"] or alt_time / max(number(alt, "n"), 1.0)
         bars = ax.bar(["All custom", "One STL swap"],
                       [base_per_command, alt_per_command],
                       color=["#376996", "#82c0a8"], width=0.62)
