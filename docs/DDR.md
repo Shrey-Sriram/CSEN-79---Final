@@ -60,7 +60,7 @@ Maps hierarchical topic paths to subscriber lists. Each node is one path segment
 
 Candidates:
 - **TopicTrie (chosen):** one node per segment; a PUB walks D segments, scanning siblings at each level.
-- **Hash map of full paths (StlTrie):** `std::unordered_map` keyed by the full topic string; PUB builds and hashes each of the D prefixes. This is the measured comparison.
+- **Hash map of full paths (StlTrie):** `std::u nordered_map` keyed by the full topic string; PUB builds and hashes each of the D prefixes. This is the measured comparison.
 - **Hash map scanning every stored topic:** O(N × L) per PUB. Ruled out because the cost grows with the number of topics.
 
 Why: the trie follows the topic hierarchy directly, shares common prefixes, and passes each prefix's depth to the visitor, which is exactly what PUB needs to pick each user's deepest match.
@@ -103,21 +103,21 @@ size() - Number of lines kept
 
 ### DList vs. std::list
 
-[Your team's prediction, in your own words. Both have the same Big-O, so this is about constant factors. Points to consider: both allocate one node per id; DList keeps its own `kit::Counters` object in every list, while StlList's is `static` and shared; time with `-DCOUNTERS=OFF`.]
+We predict that our implementation will have an expected overhead ratio at around 3:1 as compared to using the basestd::list. While both have the same Big-O, O(n), Dlist counts moves that the STL implementation doesn't, which can affect timings to be slower.
 
-**Expected ratio at N = 100,000:** DList / `std::list` = [your number].
+**Expected ratio at N = 100,000:** DList / `std::list` = 0.9:1 runtime ratio.
 
 ### TopicTrie vs. std::unordered_map of full paths
 
-[Your team's prediction, in your own words. Points to consider: the trie scans sibling chains (up to 50 leaves under each `news/<category>`); the hash map allocates and hashes a new substring for every prefix.]
+Since we use a sibling pointer search method, ours might be a bit slower since it examines more leaf nodes, but STL’s list acts like a map that can look up things more efficiently. We store our payload in a vector<T>, but the app only needs one subscriber-list for each topic.
 
-**Expected ratio at N = 100,000:** StlTrie / TopicTrie = [your number].
+**Expected ratio at N = 100,000:** TopicTrie / `std::unordered_map` = 0.6:1 runtime ratio.
 
 ### AvlTree vs. std::map
 
-[Your team's prediction, in your own words. Points to consider: same Big-O; AVL balances more strictly (more rotations on insert, shorter tree for searches); W3 is range-query-heavy on one large tree.]
+Creating a new key allocates tree node and storage for its initial vector element. The per-node value vectors may have additional overhead. 
 
-**Expected ratio at N = 100,000:** AvlTree / `std::map` = [your number].
+**Expected ratio at N = 100,000:** AvlTree / `std::map` = 0.75:1 runtime ratio.
 
 ## Big-O Complexity Comparison
 
