@@ -99,25 +99,26 @@ push() - Add an alert line, overwriting the oldest when full, O(1)
 at_oldest() - Return the i-th oldest line kept, O(1)
 size() - Number of lines kept
 
-## 4. Prediction
+## 4. Prediction:
+[ All ratios compare speed at N = 100,000: our speed ÷ STL speed. 0.9 means ours runs at 90% of the STL version's speed (about 10% slower); above 1 means ours is faster. ]
 
 ### DList vs. std::list
 
-We predict that our implementation will have an expected overhead ratio at around 3:1 as compared to using the basestd::list. While both have the same Big-O, O(n), Dlist counts moves that the STL implementation doesn't, which can affect timings to be slower.
+We predict that our implementation will have an expected overhead ratio at around 0.9:1 as compared to using the basestd::list. While both have the same Big-O, O(n), Dlist counts moves that the STL implementation doesn't, which can affect timings to be slower.
 
-**Expected ratio at N = 100,000:** DList / `std::list` = 0.9:1 runtime ratio.
+**Expected ratio at N = 100,000:** DList / `std::list` = 0.9:1.
 
 ### TopicTrie vs. std::unordered_map of full paths
 
 Since we use a sibling pointer search method, ours might be a bit slower since it examines more leaf nodes, but STL’s list acts like a map that can look up things more efficiently. We store our payload in a vector<T>, but the app only needs one subscriber-list for each topic.
 
-**Expected ratio at N = 100,000:** TopicTrie / `std::unordered_map` = 0.6:1 runtime ratio.
+**Expected ratio at N = 100,000:** TopicTrie / `std::unordered_map` = 0.6:1.
 
 ### AvlTree vs. std::map
 
 Creating a new key allocates tree node and storage for its initial vector element. The per-node value vectors may have additional overhead. 
 
-**Expected ratio at N = 100,000:** AvlTree / `std::map` = 0.75:1 runtime ratio.
+**Expected ratio at N = 100,000:** AvlTree / `std::map` = 0.75:1.
 
 ## Big-O Complexity Comparison
 
