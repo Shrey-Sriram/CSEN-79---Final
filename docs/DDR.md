@@ -2,102 +2,97 @@
 
 ## 1. Requirement
 
-[Describe what the app must do in user terms.]
+The app simulates an alert service from commands read on standard input. Users can subscribe to hierarchical topics for immediate or scheduled delivery, subscribe to price thresholds, publish messages, change prices, unsubscribe, advance the clock, and inspect inboxes or histories. It must follow the required output format and support both the hand-built and STL-backed implementations.
 
 ## 2. Operations and Frequency
 
-[Describe the operations this data structure needs to support and roughly how often each operation occurs.]
+The operation mix depends on the generated workload. W1 is the representative mix; W2 increases topic lookup and delivery pressure on one hot topic; W3 increases price-index insertions and range queries for one item.
+
+- **DList:** append on each non-price subscription, erase on unsubscribe, and traverse matching subscriber lists on publication.
+- **TopicTrie:** create topic paths on non-price subscriptions and visit existing prefixes on publication.
+- **AvlTree:** insert and erase price-threshold keys on price subscription changes, and range-query thresholds on each price update.
 
 ## 3. Candidates
 
 ### DList
 
-This is used for storing information. A doubly linked list is a good choice of data structure because it has O(1) insert and deletion. We only care about the last K alerts, so when more K + 1 alerts come in, we delete the node in front and add teh new node in the back. Our inbox needs frequent additions at the end and removals at the beginning. A doubly linked list handles both efficiently.
+The app uses a DList as the subscriber list stored at each topic. Subscribing appends an ID, unsubscribing erases a node through its handle, and publishing walks the list. The inbox is a separate RingBuffer. The STL comparison is StlList, which wraps `std::list` and exposes the same operations.
 
 Functions in DList class:
-push_back() - Add an alert to the end
-push_front() - Add an alert to the beginning
-pop_front() - Remove the oldest alert
-pop_back() - Remove the newest alert
-erase() - Remove a specific node
-find() - Search for a value
+push_back() - Add a subscriber ID to the end
+erase() - Remove a subscriber through its handle
+for_each() - Visit subscriber IDs in insertion order
 
 ### TopicTrie
 
-Finds which users are subscribed to the published topic. A big reason for using a Topic Tree is becasue if someone subscribes to a parent topic, they also receive notifications for all its child topics. A trie is designed for prefix searches. Since our topics are hierarchical, we can find all relevant subscribers without searching through every subscription in the application.
+The TopicTrie maps hierarchical topic paths to subscriber lists. Publishing walks the published topic's existing prefixes, so a subscription to `news` can match `news/sports`. The STL comparison is StlTrie, which stores full topic strings in an `std::unordered_map` and looks up each prefix.
 
-insert() - Add a subscription to a topic
-find() - Find subscriptions to one exact topic
-find_prefixes() - Find subscriptions to the topic and its parents
-erase() - Remove one subscription
-erase_topic() - Remove all subscriptions for a topi
+get_or_create() - Get or create the subscriber list for one exact topic
+for_each_on_path() - Visit subscriber lists for existing topic prefixes
 
 
 ### AvlTree
 
-We used an AvlTree to organize things by order. We use it to store scheduled events using their delivery times as keys. It also tracks price thresholds.
+The app uses an AvlTree as a price-threshold index. Its `PriceKey` orders thresholds from highest to lowest and uses the subscription ID to make keys unique. A price change visits the thresholds crossed by that change. The STL comparison is StlMap, which wraps `std::map` with the same range-query interface. Scheduled deliveries use a separate priority queue.
 
-insert() - Insert a key and associated value
-find() - Find values associated with a key
-erase() - Remove one key/value pair
-erase_key() - Remove an entire key
-lower_bound() - Find the first key greater than or equal to a target
-begin() / end() - Iterate through keys in sorted order
+insert() - Add one price key and subscription ID
+erase() - Remove one unique price key
+for_each_in_range() - Visit crossed thresholds in sorted order
+lower_bound() / begin() / end() - Find and iterate through sorted keys
 
 
 ## 4. Prediction
 
-### DList vs. std::deque
+### DList vs. std::list
 
-We predict that `std::deque` will perform similarly or better than our custom doubly linked list for the inbox workload. Both structures support constant-time insertion at the back and removal at the front. Both also have O(N) search and traversal times. However, `std::deque` may be faster when traversing alerts because its elements are stored in blocks of memory rather than as separate nodes connected by pointers. We also expect the deque to use less memory per element because it does not need to store two pointers for every element. Overall, we predict that `std::deque` will perform slightly better for the inbox workload.
+Both lists support constant-time append and erasure through a saved handle, with linear traversal. We expect their performance to be similar. `std::list` may have a small advantage from its standard-library implementation, while DList may benefit from the simpler node type used by this app.
 
-**Expected ratio at N = 100,000:** DList / deque = 0.9x.
+**Expected ratio at N = 100,000:** DList / `std::list` = [team prediction].
 
-### TopicTrie vs. std::unordered_map with prefix scanning
+### TopicTrie vs. std::unordered_map prefix lookup
 
-We predict that our TopicTrie will outperform an `std::unordered_map` approach that scans stored topics to find matching prefixes. The trie follows the topic hierarchy directly, allowing it to find matching prefixes without examining every stored topic. We expect this advantage to become more significant as the number of topics increases.
+Both structures check the published topic and its parent prefixes. TopicTrie follows path segments and scans sibling nodes at each level. StlTrie constructs and hashes each full prefix. We predict TopicTrie will be faster when sibling lists stay short, while the hash map may do well when topic segments have many siblings.
 
-**Expected ratio at N = 100,000:** Alternative / TopicTrie = 3.0x.
+**Expected ratio at N = 100,000:** StlTrie / TopicTrie = [team prediction].
 
-### AvlTree vs. sorted std::vector
+### AvlTree vs. std::map
 
-We predict that our AVL tree will perform better than a sorted vector when inserting and removing scheduled events because AVL operations take O(log N), while maintaining sorted order in a vector can require O(N) element shifting.
+Both structures are balanced search trees and support logarithmic insertion and removal, plus ordered range traversal. We expect similar asymptotic performance; the measurements will show whether the custom AVL implementation or `std::map` is faster for this price-index workload.
 
-**Expected ratio at N = 100,000:** Sorted vector / AvlTree = 2.0x.
+**Expected ratio at N = 100,000:** StlMap / AvlTree = [team prediction].
 
 ## Big-O Complexity Comparison
 
-### DList vs. std::deque
+### DList vs. std::list
 
-| Operation | DList | std::deque |
+| Operation | DList | std::list |
 |---|---:|---:|
-| Insert at back | O(1) | O(1) amortized |
-| Remove from front | O(1) | O(1) |
-| Search for an alert | O(N) | O(N) |
-| Traverse alerts | O(N) | O(N) |
+| Append subscriber | O(1) | O(1) |
+| Erase by saved handle | O(1) | O(1) by iterator |
+| Search by value | O(N) | O(N) |
+| Traverse subscribers | O(N) | O(N) |
 
-### TopicTrie vs. std::unordered_map with prefix scanning
+### TopicTrie vs. std::unordered_map prefix lookup
 
-Let N be the number of stored topics and L be the length of the topic.
+Let L be the number of segments in the published topic and S the maximum number of sibling nodes examined at a trie level.
 
-| Operation | TopicTrie | unordered_map with prefix scanning |
+| Operation | TopicTrie | unordered_map prefix lookup |
 |---|---:|---:|
-| Insert subscription | O(L + S) | O(L) average |
-| Remove subscription | O(L + S) | O(L) average |
-| Find matching topic prefixes | O(L × S) | O(N × L) |
+| Get/create topic path | O(L x S) | O(1) average lookup after building the full string |
+| Find matching prefixes | O(L x S) | O(L) average lookups, plus prefix-string construction and hashing |
 
-*S represents the maximum number of sibling nodes examined at a trie level in our implementation.*
+*The unordered-map alternative checks each possible parent prefix separately; it does not scan all N topics.*
 
-### AvlTree vs. sorted std::vector
+### AvlTree vs. std::map
 
-| Operation | AvlTree | Sorted std::vector |
+| Operation | AvlTree | std::map |
 |---|---:|---:|
-| Insert scheduled event | O(log N) | O(N) |
-| Remove scheduled event | O(log N) | O(N) |
-| Find next scheduled event | O(log N) | O(1) |
-| Find matching price thresholds | O(log N + K) | O(N) |
+| Insert price key | O(log N) | O(log N) |
+| Remove price key | O(log N) | O(log N) |
+| Find lower bound | O(log N) | O(log N) |
+| Visit K crossed thresholds | O(log N + K) | O(log N + K) |
 
-*K represents the number of matching price thresholds.*
+*K represents the number of crossed thresholds. The scheduled-delivery queue is outside this comparison.*
 
 ## 5. Measurement
 
@@ -112,9 +107,9 @@ Let N be the number of stored topics and L be the length of the topic.
 TODO Insert M2 plots.
 
 ### M3 — Alternative Comparison
-- **DList vs. deque:** TODO
+- **DList vs. std::list:** TODO
 - **TopicTrie vs. unordered_map:** TODO
-- **AvlTree vs. sorted vector:** TODO
+- **AvlTree vs. std::map:** TODO
 
 TODO Insert M3 plots. 
 
