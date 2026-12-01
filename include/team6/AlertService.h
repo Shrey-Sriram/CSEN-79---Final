@@ -113,6 +113,7 @@ namespace team6 {
             return users_.try_emplace(name, k_).first->second;
         }
 
+        // Sends one alert: prints it and saves it in the indobx and history
         void deliver(const std::string& user, const std::string& topic,
                      const std::string& message, long long time) {
             User& u = users_[user];
@@ -124,227 +125,192 @@ namespace team6 {
         }
 
         void command_sub(const std::vector<std::string>& words) {
-            if (words.size() < 3) { emit("ERROR bad command"); return; }
-            const std::string& user = words[1];
-            const std::string& topic = words[2];
-            if (!valid_topic(topic)) { emit("ERROR bad command"); return; }
-            const auto* existing = subscriptions_by_topic_.find(topic);
-            if (existing) {
-                for (std::uint64_t id : *existing) {
-                    auto it = subscriptions_.find(id);
-                    if (it != subscriptions_.end() && it->second.user == user) {
-                        emit("ERROR already subscribed " + user + " " + topic);
-                        return;
-                    }
-                }
+            User& user = get_user(cmd.user);
+
+            // Same exact topic twice is an error (not a replace)
+            if (users.subs.count(cmd.topic)) {
+                print_line("ERROR already subscribed " + cmd.user + " " + cmd.topic);
+                return;
             }
 
+            SubId id = ++next_id_;
             Subscription sub;
-            sub.id = next_id_++;
-            sub.user = user;
-            sub.topic = topic;
-            sub.order = next_order_++;
+            sub.id = id;
+            sub.user = cmd.user;
+            sub.topic = cmd.topic;
+            sub.options_text = cmd.options_text;
+            sub.delivery = cmd.delivery;
 
-            if (words.size() == 3) {
-                sub.mode = Mode::Immediate;
-            } else if (words.size() == 5 && words[3] == "below") {
-                if (!parse_price(words[4], sub.threshold)) { emit("ERROR bad command"); return; }
-                sub.mode = Mode::Below;
-            } else if (words.size() == 5 && words[3] == "at") {
-                int clock = 0;
-                if (!parse_clock(words[4], clock)) { emit("ERROR bad command"); return; }
-                sub.mode = Mode::Daily;
-                long long day_start = (now_ / 1440) * 1440;
-                long long due = day_start + clock;
-                if (due <= now_) due += 1440;
-                sub.next_due = due;
-            } else if (words.size() == 5 && words[3] == "every") {
-                long long hours = 0;
-                if (!parse_integer(words[4], hours) || hours <= 0 || hours > std::numeric_limits<long long>::max() / 60) {
-                    emit("ERROR bad command"); return;
+            switch (cmd.delivery) {
+                case Delivery::Now:
+                    break;
+                case Delivery::Below:
+                    sub.threshold = cmd.price;
+                    break;
+                case Delivery::At: { // Braces needed because a variable is declared inside
+                    sub.period = 1440;
+                    long long due = (now_ / 1440) * 1440 + cmd.time_of_day; // Today at HH:MM
+                    if (due <= now_) due += 1440; // Strictly after now
+                    sub.next_due = due;
+                    break;
                 }
-                sub.mode = Mode::Interval;
-                sub.interval = hours * 60;
-                sub.next_due = now_ + sub.interval;
-            } else {
-                emit("ERROR bad command"); return;
+                case Delivery::Every:
+                    sub.period = static_cast<long long>(cmd.period_hours) * 60;
+                    sub.next_due = now_ + sub.period;
+                    break;
             }
 
-            std::uint64_t id = sub.id;
-            auto inserted = subscriptions_.emplace(id, std::move(sub));
-            subscriptions_by_topic_.insert(topic, id);
-            Subscription& stored = inserted.first->second;
-            if (stored.mode == Mode::Below)
-                price_thresholds_.insert(PriceKey{topic, stored.threshold}, id);
-            else if (stored.mode == Mode::Daily || stored.mode == Mode::Interval)
-                schedule(stored, stored.next_due);
+            // Price subs go in the item's price index; the others go in the topic trie
+            if (sub.delivery == Delivery::Below)
+                items_[cmd.topic].index.insert(PriceKey{-sub.threshold, id}, id);
+            else
+                sub.hanadle = trie_.get_or_create(cmd.topic).push_back(id);
+            
+            if (sub.delivery == Delivery::At || sub.delivery == Delivery::Every)
+                schedule_.push({sub.next_due, id});
 
-            std::string history = "SUB " + topic;
-            if (stored.mode == Mode::Below) history += " below " + words[4];
-            else if (stored.mode == Mode::Daily) history += " at " + words[4];
-            else if (stored.mode == Mode::Interval) history += " every " + words[4];
-            add_history(user, history);
-            emit("OK SUB " + user + " " + topic);
+            user.subs[cmd.topic] = id;
+            subscriptions_[id] = sub;
+
+            std::string record = format_time(now_) + " SUB " + cmd.topic;
+            if (!cmd.options_text.empty()) record += " " + cmd.options_text;
+            user.history.push_back(record);
+            print_line("OK SUB " + cmd.user + " " + cmd.topic);
         }
 
         void command_unsub(const std::vector<std::string>& words) {
-            if (words.size() != 3 || !valid_topic(words[2])) { emit("ERROR bad command"); return; }
-            const std::string& user = words[1];
-            const std::string& topic = words[2];
-            const auto* ids = subscriptions_by_topic_.find(topic);
-            std::uint64_t found = 0;
-            if (ids) {
-                for (std::uint64_t id : *ids) {
-                    auto it = subscriptions_.find(id);
-                    if (it != subscriptions_.end() && it->second.user == user) { found = id; break; }
-                }
+            auto user_it = useres_.find(cmd.user);
+            if (user_it == users_.end() || !user_it->second.subs.count(cmd.topic)) {
+                print_line("ERROR not subscribed " + cmd.user + " " + cmd.topic);
+                return;
             }
-            if (found == 0) { emit("ERROR not subscribed " + user + " " + topic); return; }
-            remove_subscription(found);
-            add_history(user, "UNSUB " + topic);
-            emit("OK UNSUB " + user + " " + topic);
+
+            Userg& user = user_it->second;
+            SubId& id = user.subs[cmd.topic];
+            Subscription& sub = subscriptions_[id];
+
+            std::uint64_t found = 0;
+            if (sub.delivery == Delivery::Below) {
+                items_[cmd.topic].index.erase(PriceKey{-sub.threshold, id});
+            else
+                trie_.find(cmd.topic)->erase(sub.handle); // O(1) thanks to handle
+
+            // Its heap entry stays behind; TICK skips it because the id is gone (lazy deletion)
+            subscriptions_.erase(id); // Sub is invalid after this line!
+            users.subs.erase(cmd.topic);
+
+            user.history.push_back(format_time(now_), "UNSUB " + cmd.topic);
+            print_line("OK UNSUB " + cmd.user + " " + cmd.topic);
         }
 
+        // PUB <topic> <message>
         void command_pub(const std::string& topic, const std::string& message) {
-            if (!valid_topic(topic) || message.empty()) { emit("ERROR bad command"); return; }
-            std::vector<std::uint64_t> matches = subscriptions_by_topic_.find_prefixes(topic);
-            struct Choice { std::uint64_t id; std::size_t depth; std::uint64_t order; };
-            std::unordered_map<std::string, Choice> chosen;
-            for (std::uint64_t id : matches) {
-                auto it = subscriptions_.find(id);
-                if (it == subscriptions_.end() || it->second.mode == Mode::Below) continue;
-                const Subscription& sub = it->second;
-                Choice candidate{id, topic_depth(sub.topic), sub.order};
-                auto current = chosen.find(sub.user);
-                if (current == chosen.end() || candidate.depth > current->second.depth)
-                    chosen[sub.user] = candidate;
-            }
-            std::vector<Choice> ordered;
-            for (const auto& pair : chosen) ordered.push_back(pair.second);
-            std::sort(ordered.begin(), ordered.end(), [](const Choice& a, const Choice& b) {
-                return a.order < b.order;
+            // Store the publication once; held subscriptions keep only its index            publications_.push_back({cmd.topic, cmd.message});
+            std::size_t index = publications_.size() - 1;
+            
+            std::unordered_map<std::string, std::pair<int, SubId> best; // User -> (depth, id)
+            trie_.for_each_on_path(cmd.topic, [&](int depth, auto& list) {
+                list.for_each([&](SubId id) {
+                    const std::string& user = subscriptions_[id].user;
+                    auto it = best.find(user);
+                    if (it == best.end() || depth > it->second.first)
+                        best[user] = {depth, id};
+                });
             });
-            if (ordered.empty()) return;
-            ++publications_;
-            for (const Choice& choice : ordered) {
-                auto it = subscriptions_.find(choice.id);
-                if (it == subscriptions_.end()) continue;
-                Subscription& sub = it->second;
-                if (sub.mode == Mode::Immediate) {
-                    deliver(sub.user, topic, message, now_);
-                } else {
-                    sub.held.push_back(Publication{topic, message, publications_});
-                }
+
+            // Deliver in creation order
+            std::vector<SubId> winners;
+            for (const auto& entry : best) winners.push_back(entry.second.second);
+            std::sort(winners.begin(), winners.end());
+
+            for (SubId id : winners) {
+                Subscription& sub = subscriptions_[id];
+                if (sub.delivery == Delivery::Now)
+                    deliver(sub.user, cmd.topic, cmd.message, now_);
+                else
+                    sub.held.push_back(index); // At/Every: wait for TICK
             }
         }
 
         void command_price(const std::string& item, long long new_price) {
-            ++price_changes_;
-            auto previous = last_prices_.find(item);
-            long long old_price = previous == last_prices_.end()
-                ? std::numeric_limits<long long>::max() : previous->second;
+            ItemPrice& item = items_[cmd.topic]; // Topic holds the item name
 
-            std::vector<std::pair<long long, std::uint64_t>> hits;
-            PriceKey start{item, new_price == std::numeric_limits<long long>::max() ? new_price : new_price + 1};
-            auto it = price_thresholds_.lower_bound(start);
-            for (; it != price_thresholds_.end(); ++it) {
-                const PriceKey& key = it->key;
-                if (key.item != item || key.threshold > old_price) break;
-                for (std::uint64_t id : it->values) hits.push_back({key.threshold, id});
-            }
-            last_prices_[item] = new_price;
-            std::sort(hits.begin(), hits.end(), [this](const auto& a, const auto& b) {
-                if (a.first != b.first) return a.first > b.first;
-                auto ia = subscriptions_.find(a.second);
-                auto ib = subscriptions_.find(b.second);
-                std::uint64_t oa = ia == subscriptions_.end() ? 0 : ia->second.order;
-                std::uint64_t ob = ib == subscriptions_.end() ? 0 : ib->second.order;
-                return oa < ob;
+            // Thresholds t with new < t <= previous. Keys store -t, so the range is flipped
+            PriceKey low = item.seen ? PriceKey{-item.last, 0} : PriceKey{LLONG_MIN, 0};
+            PriceKey high{-(cmd.price + 1), UINT64_MAX};
+
+            // Already in order: highest threshold first, then creation order
+            std::vector<SubId> hits;
+            item.index.for_each_in_range(low, high, [&](const PriceKey& key, SubId id) {
+                (void)key;
+                hits.push_back(id);
             });
-            for (const auto& hit : hits) {
-                auto sub = subscriptions_.find(hit.second);
-                if (sub == subscriptions_.end()) continue;
-                deliver(sub->second.user, item,
-                        "price " + price_string(new_price) + " below " + price_string(hit.first), now_);
+
+            for (SubId id : hits) {
+                const Subscription& sub = subscriptions_[id];
+                deliver(sub.user, cmd.topic,
+                        "price " + format_price(cmd.price) + " below " + format_price(sub.threshold),
+                        now_);
             }
+
+            // Always remember the new price, even if nobody was alerted
+            item.last = cmd.price;
+            item.seen = true;
         }
 
         void command_tick(long long minutes) {
-            long long target = now_ + minutes;
-            if (target < now_) { emit("ERROR bad command"); return; }
-            while (!scheduled_.empty()) {
-                auto it = scheduled_.begin();
-                long long due = it->key;
-                if (due > target) break;
-                std::vector<ScheduledRef> refs = it->values;
-                scheduled_.erase_key(due);
-                std::sort(refs.begin(), refs.end(), [this](const ScheduledRef& a, const ScheduledRef& b) {
-                    auto ia = subscriptions_.find(a.id);
-                    auto ib = subscriptions_.find(b.id);
-                    std::uint64_t oa = ia == subscriptions_.end() ? 0 : ia->second.order;
-                    std::uint64_t ob = ib == subscriptions_.end() ? 0 : ib->second.order;
-                    return oa < ob;
-                });
+            long long target = now_ + cmd.tick;
+
+            // Fire every delivery due by target (soonest first)
+            while (!scheduled_.empty() && schedule_.top().first <= target) {
+                long long due = schedule_.top().first;
+                SubId id = schedule_.top().second;
+                schedule_.pop();
+
+                auto it = subscriptions_.find(id);
+                if (it == subscriptions_.end()) continue; // Unsubscribed
+                Subscription& sub = it->second;
+                if (sub.next_due != due) continue; // Stale entry
+
                 now_ = due;
-                for (const ScheduledRef& ref : refs) {
-                    auto found = subscriptions_.find(ref.id);
-                    if (found == subscriptions_.end()) continue;
-                    Subscription& sub = found->second;
-                    if (sub.generation != ref.generation || sub.next_due != due) continue;
-                    std::vector<Publication> batch;
-                    batch.swap(sub.held);
-                    std::sort(batch.begin(), batch.end(), [](const Publication& a, const Publication& b) {
-                        return a.order < b.order;
-                    });
-                    for (const Publication& publication : batch)
-                        deliver(sub.user, publication.topic, publication.message, due);
-                    if (sub.mode == Mode::Daily) schedule(sub, due + 1440);
-                    else if (sub.mode == Mode::Interval) schedule(sub, due + sub.interval);
-                }
+                for (std::size_t index : sub.held)
+                    delivery(sub.user, publications_[index].topic,
+                             publications_[index].message, due);
+                sub.held.clear();
+
+                sub.next_due += sub.period; // Next firing
+                schedule_.push((sub.next_due, id));
             }
+
             now_ = target;
-            emit("TIME " + time_string(now_));
+            print_line("TIME " + format_time(now_));
         }
 
-        void command_inbox(const std::vector<std::string>& words) {
-            if (words.size() != 2 && words.size() != 3) { emit("ERROR bad command"); return; }
-            long long requested = static_cast<long long>(inbox_limit_);
-            if (words.size() == 3 && (!parse_integer(words[2], requested) || requested < 0)) {
-                emit("ERROR bad command"); return;
+        void command_inbox(const Command& cmd) {
+            auto it = users_.find(cmd.user);
+            if (it != users_.end()) {
+                const RingBuffer<std::string>& inbox = it->second.inbox;
+                std::size_t count = k_;
+                if (cmd.n != -1 && static_cast<std::size_t>(cmd.n) < k_)
+                    count = static_cast<std::size_t>(cmd.n);
+                std::size_t start = inbox.size() > cout ? inbox.size() - count : 0;
+                for (std::size_t i = start; i < history.size(); ++i)
+                    print_line(index.at_oldest(i));
             }
-            auto found = users_.find(words[1]);
-            if (found != users_.end()) {
-                const auto& list = found->second->inbox;
-                std::size_t skip = list.size() > static_cast<std::size_t>(requested)
-                    ? list.size() - static_cast<std::size_t>(requested) : 0;
-                const auto* node = list.first_node();
-                while (node && skip--) node = node->next;
-                while (node) {
-                    const Alert& a = node->data;
-                    emit("ALERT " + time_string(a.time) + " " + a.user + " " + a.topic + " " + a.message);
-                    node = node->next;
-                }
-            }
-            emit("END");
+            print_line("END");
         }
 
-        void command_history(const std::vector<std::string>& words) {
-            if (words.size() != 2 && words.size() != 3) { emit("ERROR bad command"); return; }
-            long long requested = std::numeric_limits<long long>::max();
-            if (words.size() == 3 && (!parse_integer(words[2], requested) || requested < 0)) {
-                emit("ERROR bad command"); return;
+        void command_history(const Command& cmd) {
+            auto it = users_.find(cmd.user);
+            if (it != users_.end()) {
+                const std::vector<std::string>& history = it->second.history;
+                std::size_t count = history.size(); // No n means everything
+                if (cmd.n 1= -1 && static_cast<std::size_t>(cmd.n) < count) 
+                    count = static_cast<std::size_t>(cmd.n);
+                for (std::size_t i = history.size() - count; i < history.size(); ++i)
+                    print_line(history[i]);
             }
-            auto found = users_.find(words[1]);
-            if (found != users_.end()) {
-                const auto& list = found->second->history;
-                std::size_t skip = requested == std::numeric_limits<long long>::max() ? 0 :
-                    (list.size() > static_cast<std::size_t>(requested)
-                        ? list.size() - static_cast<std::size_t>(requested) : 0);
-                const auto* node = list.first_node();
-                while (node && skip--) node = node->next;
-                while (node) { emit(node->data); node = node->next; }
-            }
-            emit("END");
+            print_line("END");
         }
 
         std::ostream& out_;
