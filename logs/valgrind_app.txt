@@ -1,0 +1,22 @@
+==2489142== Memcheck, a memory error detector
+==2489142== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.
+==2489142== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==2489142== Command: ./build/app --quiet samples/p2_demo.txt
+==2489142== 
+STATS time D1 08:00
+STATS subscriptions 7
+STATS users 7
+STATS publications 6
+STATS sub_list comparisons=0 visits=10 allocations=5 moves=6
+STATS topics comparisons=29 visits=39 allocations=12 moves=0
+STATS price_index comparisons=16 visits=9 allocations=3 moves=2
+STATS inbox comparisons=0 visits=5 allocations=7 moves=12
+==2489142== 
+==2489142== HEAP SUMMARY:
+==2489142==     in use at exit: 0 bytes in 0 blocks
+==2489142==   total heap usage: 425 allocs, 425 frees, 122,041 bytes allocated
+==2489142== 
+==2489142== All heap blocks were freed -- no leaks are possible
+==2489142== 
+==2489142== For lists of detected and suppressed errors, rerun with: -s
+==2489142== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
