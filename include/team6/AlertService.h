@@ -95,6 +95,11 @@ namespace team6 {
             print_counter_stats("sub_list", list_stats);
             print_counter_stats("topics", topic_stats);
             print_counter_stats("price_index", price_stats);
+
+            kit::Counters inbox_stats; // RingBuffer inboxes, summed over users
+            for (const auto& entry : users_)
+                inbox_stats += entry.second.inbox.stats();
+            print_counter_stats("inbox", inbox_stats);
         }
 
         // Current totals of each structure's counters (used by STATS and the M1 benchmark)

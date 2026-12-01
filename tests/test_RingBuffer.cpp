@@ -122,3 +122,22 @@ TEST_CASE("RingBuffer: self-assignment leaves it unchanged") {
     CHECK(contents(ring) == std::vector<int>{2, 3});
     CHECK(ring.check_invariants());
 }
+
+TEST_CASE("RingBuffer: counters can be read and reset") {
+    team6::RingBuffer<int> ring(2);
+    CHECK(ring.stats().allocations == 1);
+    ring.push(1);
+    ring.push(2);
+    ring.push(3); // overwrites 1
+    CHECK(ring.stats().moves == 3);
+    CHECK(ring.stats().extra.at("overwrites") == 1);
+    (void)ring.at_oldest(0);
+    (void)ring.at_oldest(1);
+    CHECK(ring.stats().visits == 2);
+
+    ring.reset_stats();
+    CHECK(ring.stats().allocations == 0);
+    CHECK(ring.stats().moves == 0);
+    CHECK(ring.stats().visits == 0);
+    CHECK(ring.stats().extra.empty());
+}

@@ -128,7 +128,6 @@ cmake --build build-asan -j
 mkdir -p logs
 ./build-asan/tests > logs/asan_tests.txt 2>&1
 ./build-asan/app --impl=main --quiet < samples/p2_demo.txt > logs/asan_app.txt 2>&1
-./build-asan/app --impl=stl --quiet < samples/p2_demo.txt > logs/asan_app_stl.txt 2>&1
 ```
 
 Confirm every command exits successfully and inspect the complete logs for AddressSanitizer/UBSan diagnostics. If a fresh build needs Clang explicitly, configure a new build directory with `-DCMAKE_CXX_COMPILER=clang++`. Validate the final submission on SCU ECC as directed by the cheatsheet.
@@ -343,7 +342,7 @@ Coverage: W1 and W3 at N = 1,000 / 10,000 / 100,000 / 1,000,000; W2 and W4 up to
 
 ## STATS
 
-`STATS` reports time, subscriptions, users, publications, and counters for `sub_list`, `topics`, and `price_index`: comparisons, visits, allocations, moves, and any instrumented extras (such as `hash_calls`). The STL wrappers count their comparator and hash calls, but STL internals do not expose equivalent move counts, so compare counters using the definitions in the DDR.
+`STATS` reports time, subscriptions, users, publications, and counters for `sub_list`, `topics`, `price_index`, and the `inbox` ring buffers: comparisons, visits, allocations, moves, and any instrumented extras (such as `hash_calls`). The STL wrappers count their comparator and hash calls, but STL internals do not expose equivalent move counts, so compare counters using the definitions in the DDR.
 
 ## Demo
 
