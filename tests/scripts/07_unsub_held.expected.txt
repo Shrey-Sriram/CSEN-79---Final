@@ -1,0 +1,9 @@
+OK SUB dave news
+OK UNSUB dave news
+TIME D0 02:00
+OK SUB dave news
+TIME D0 03:00
+D0 00:00 SUB news every 1
+D0 00:00 UNSUB news
+D0 02:00 SUB news every 1
+END

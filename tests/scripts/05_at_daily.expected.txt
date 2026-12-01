@@ -1,0 +1,8 @@
+OK SUB carol horo/leo
+ALERT D0 08:00 carol horo/leo first
+TIME D0 08:00
+OK SUB dan horo/leo
+ALERT D1 08:00 carol horo/leo second
+ALERT D1 08:00 dan horo/leo second
+TIME D1 08:00
+TIME D1 08:00

@@ -1,0 +1,6 @@
+OK SUB dave news/tech
+ALERT D0 06:00 dave news/tech a
+TIME D1 00:00
+ALERT D1 06:00 dave news/tech b
+ALERT D1 06:00 dave news/tech c
+TIME D1 06:00

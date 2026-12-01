@@ -1,0 +1,7 @@
+# The first price counts as dropping from infinity; highest threshold first.
+# Price subscriptions never react to PUB.
+SUB a items/y below 1
+SUB b items/y below 3.5
+SUB c items/y below 2.05
+PUB items/y hello
+PRICE items/y 0.5

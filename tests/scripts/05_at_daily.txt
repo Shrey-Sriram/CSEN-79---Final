@@ -1,0 +1,8 @@
+# at HH:MM holds publications and fires daily, first strictly after now
+SUB carol horo/leo at 08:00
+PUB horo/leo first
+TICK 480
+SUB dan horo/leo at 08:00
+PUB horo/leo second
+TICK 1440
+TICK 0

@@ -1,0 +1,9 @@
+# Each user gets a PUB once, decided by their deepest matching subscription.
+# Alerts come out in the deciding subscription's creation order.
+SUB bob news
+SUB bob news/sports/soccer
+SUB amy news/sports
+SUB cat news/tech
+PUB news/sports/soccer Goal in the last minute
+PUB news/world Hello
+PUB weather/today Sunny

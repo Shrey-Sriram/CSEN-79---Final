@@ -1,0 +1,8 @@
+# UNSUB drops held publications and future deliveries
+SUB dave news every 1
+PUB news x
+UNSUB dave news
+TICK 120
+SUB dave news every 1
+TICK 60
+HISTORY dave

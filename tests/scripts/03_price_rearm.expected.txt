@@ -1,0 +1,8 @@
+OK SUB erin items/x
+OK SUB gina items/x
+OK SUB frank items/x
+ALERT D0 00:00 erin items/x price 579.00 below 600.00
+ALERT D0 00:00 gina items/x price 579.00 below 600.00
+ALERT D0 00:00 frank items/x price 549.00 below 550.00
+ALERT D0 00:00 erin items/x price 590.00 below 600.00
+ALERT D0 00:00 gina items/x price 590.00 below 600.00

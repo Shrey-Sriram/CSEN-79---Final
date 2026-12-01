@@ -1,0 +1,11 @@
+OK SUB alice news
+ERROR already subscribed alice news
+ERROR already subscribed alice news
+ERROR not subscribed bob news
+OK UNSUB alice news
+ERROR not subscribed alice news
+ERROR unknown command
+ERROR bad command
+ERROR bad command
+ERROR bad command
+ERROR bad command

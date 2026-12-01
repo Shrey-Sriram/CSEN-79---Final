@@ -1,0 +1,7 @@
+OK SUB bob news
+OK SUB bob news/sports/soccer
+OK SUB amy news/sports
+OK SUB cat news/tech
+ALERT D0 00:00 bob news/sports/soccer Goal in the last minute
+ALERT D0 00:00 amy news/sports/soccer Goal in the last minute
+ALERT D0 00:00 bob news/world Hello
