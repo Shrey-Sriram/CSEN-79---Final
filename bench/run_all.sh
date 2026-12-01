@@ -153,17 +153,33 @@ run_checks() {
     extra=$(./build/app --quiet < samples/p2_demo.txt | grep -vc '^STATS' || true)
     [[ "$extra" == 0 ]] || fail "--quiet printed $extra non-STATS lines"
 
-    printf 'Checks: AddressSanitizer build and logs...\n'
     mkdir -p logs
-    cmake -S . -B build-asan -DSANITIZE=ON > /dev/null
-    cmake --build build-asan -j > /dev/null
-    ./build-asan/tests > logs/asan_tests.txt 2>&1 || fail 'ASan tests (see logs/asan_tests.txt)'
-    ./build-asan/app --quiet < samples/p2_demo.txt > logs/asan_app.txt 2>&1 \
-        || fail 'ASan app run (see logs/asan_app.txt)'
-    if grep -q 'ERROR: \(Address\|Leak\)Sanitizer\|runtime error' logs/asan_tests.txt logs/asan_app.txt; then
-        fail 'sanitizer reported an error (see logs/)'
+    printf 'Checks: AddressSanitizer build and logs...\n'
+    if cmake -S . -B build-asan -DSANITIZE=ON > logs/asan_build.txt 2>&1 \
+        && cmake --build build-asan -j >> logs/asan_build.txt 2>&1; then
+        rm -f logs/asan_build.txt
+        ./build-asan/tests > logs/asan_tests.txt 2>&1 || fail 'ASan tests (see logs/asan_tests.txt)'
+        ./build-asan/app --quiet < samples/p2_demo.txt > logs/asan_app.txt 2>&1 \
+            || fail 'ASan app run (see logs/asan_app.txt)'
+        if grep -q 'ERROR: \(Address\|Leak\)Sanitizer\|runtime error' logs/asan_tests.txt logs/asan_app.txt; then
+            fail 'sanitizer reported an error (see logs/)'
+        fi
+        printf 'Checks passed. ASan logs: logs/asan_tests.txt logs/asan_app.txt\n\n'
+    elif command -v valgrind > /dev/null 2>&1; then
+        # Some machines (for example SCU ECC) ship GCC without the ASan runtime.
+        # The handout accepts Valgrind instead; run the Release build under it.
+        rm -f logs/asan_build.txt
+        printf 'Checks: AddressSanitizer is not available here; using Valgrind instead...\n'
+        local vg=(valgrind --leak-check=full --show-leak-kinds=definite,indirect,possible
+                  --errors-for-leak-kinds=definite,indirect --error-exitcode=1)
+        "${vg[@]}" ./build/tests > logs/valgrind_tests.txt 2>&1 \
+            || fail 'Valgrind reported errors or leaks in tests (see logs/valgrind_tests.txt)'
+        "${vg[@]}" ./build/app --quiet samples/p2_demo.txt > logs/valgrind_app.txt 2>&1 \
+            || fail 'Valgrind reported errors or leaks in the app (see logs/valgrind_app.txt)'
+        printf 'Checks passed. Valgrind logs: logs/valgrind_tests.txt logs/valgrind_app.txt\n\n'
+    else
+        fail 'AddressSanitizer failed to build (see logs/asan_build.txt) and Valgrind is not installed'
     fi
-    printf 'Checks passed. ASan logs: logs/asan_tests.txt logs/asan_app.txt\n\n'
 }
 if [[ $checks == 1 ]]; then run_checks; fi
 if [[ $bench == 0 ]]; then exit 0; fi

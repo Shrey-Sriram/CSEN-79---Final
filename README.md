@@ -130,7 +130,7 @@ mkdir -p logs
 ./build-asan/app --impl=main --quiet < samples/p2_demo.txt > logs/asan_app.txt 2>&1
 ```
 
-Confirm every command exits successfully and inspect the complete logs for AddressSanitizer/UBSan diagnostics. If a fresh build needs Clang explicitly, configure a new build directory with `-DCMAKE_CXX_COMPILER=clang++`. Validate the final submission on SCU ECC as directed by the cheatsheet.
+Confirm every command exits successfully and inspect the complete logs for AddressSanitizer/UBSan diagnostics. `bash bench/run_all.sh --checks-only` does all of this; on machines whose GCC has no ASan runtime (such as SCU ECC) it falls back to Valgrind (`--leak-check=full`) and writes `logs/valgrind_tests.txt` and `logs/valgrind_app.txt` instead. If a fresh build needs Clang explicitly, configure a new build directory with `-DCMAKE_CXX_COMPILER=clang++`. Validate the final submission on SCU ECC as directed by the cheatsheet.
 
 ## Generate a benchmark workload
 
