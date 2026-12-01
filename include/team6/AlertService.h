@@ -329,4 +329,4 @@ namespace team6 {
         std::vector<Publication> publications_; // Every PUB, stored once
     };
 
-} // namespace team6
+}; // namespace team6
