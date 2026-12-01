@@ -9,6 +9,9 @@
 
 namespace { // Unnamed namespace makes it private to this file
 
+    // Largest inbox size accepted; every user's inbox allocates K slots up front
+    constexpr long long max_inbox = 1000000;
+
     // Prints how to run the app to standard error
     void print_usage() {
         std::cerr << "Usage: app [--quiet] [--inbox K] [--impl=main|stl] [file]\n";
@@ -46,7 +49,8 @@ int main(int argc, char* argv[]) {
             }
 
             long long parsed_limit = 0;
-            if (!team6::parse_uint(argv[i + 1], parsed_limit) || parsed_limit == 0) {
+            if (!team6::parse_uint(argv[i + 1], parsed_limit) || parsed_limit == 0 ||
+                parsed_limit > max_inbox) { // K must be 1 to max_inbox
                 print_usage();
                 return 1;
             }
