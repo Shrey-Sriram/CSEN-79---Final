@@ -228,11 +228,14 @@ Supplementary: `results/memory.csv` has whole-process peak memory for the M4 inp
 
 ## 6. Verdict
 
-### DList
-TODO
+# DList
+    We kept DList because saved node handles support O(1) removal without scanning subscribers. On W2, the all-custom service took approximately 1.03× the time of the std::list replacement, closer than our predicted 1.1×. Both lists require the same subscriber traversal, and their nodes occupy 24 bytes on our machine. Our design meets the intended operation costs, although its per-list counters add memory overhead.
 
-### TopicTrie
-TODO
+# TopicTrie
+    TopicTrie naturally represents hierarchical subscriptions, but sibling scanning is its main weakness. On W1, the custom service took about 1.04× the hash-map replacement’s time, below our predicted 1.4×. However, the wide-sibling stress workload made it approximately 85× slower. This supports our explanation that branching matters. We would improve child lookup before using this implementation for a much wider topic hierarchy.
 
-### AvlTree
-TODO
+# AvlTree
+    AVL balancing kept sorted threshold insertions efficient. The custom service performed almost identically to the std::map replacement on M4, so our predicted 1.8× slowdown did not appear. Per-key vectors still increased estimated storage from 56 to 80 bytes per threshold. We kept AVL for predictable ordered queries, with simpler value storage as a future improvement.
+
+# Overall
+    Our measurements show that appropriate operation costs do not guarantee faster execution than STL. Whole-service timings often differed only slightly because alert delivery and history storage contribute substantial shared work. The project combines working delivery rules with tested custom structures, while exposing clear limitations: sibling-chain lookup, memory overhead, and the uncompleted million-subscription W2 run.
